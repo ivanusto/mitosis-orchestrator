@@ -46,7 +46,7 @@ HEARTBEAT_STALE_DAYS = 14
 PROBE_TIMEOUT = 60
 CODEX_EVENTS = ("pre_tool_use", "post_tool_use", "session_start", "user_prompt_submit", "subagent_stop", "stop")
 # Adding a version here needs a tests/codex_trust_oracle.py run; it is independent of spec/compat.toml.
-CODEX_TRUST_VERIFIED = ("0.166",)  # major.minor of Codex releases whose hook-trust hashing was checked against source
+CODEX_TRUST_VERIFIED = ("0.166", "0.172")  # major.minor of Codex releases whose hook-trust hashing was checked against source
 CODEX_EVENT_LABELS = {"SessionStart": "session_start", "UserPromptSubmit": "user_prompt_submit", "PreToolUse": "pre_tool_use",
                       "PostToolUse": "post_tool_use", "SubagentStop": "subagent_stop", "Stop": "stop"}
 CODEX_MATCHER_EVENTS = ("pre_tool_use", "post_tool_use", "session_start", "subagent_stop")

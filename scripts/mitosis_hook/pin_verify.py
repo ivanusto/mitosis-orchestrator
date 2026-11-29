@@ -152,6 +152,23 @@ def record_pin_verdict(record: Dict[str, Any], expected: Any, models: List[str])
         record.pop("pin_note", None)  # a note belongs to the verdict it explained
         if actual:
             record["actual_model"] = actual
+        if verdict is not None:
+            record["pin_source"] = "transcript"
+    return verdict
+
+
+def record_resolved_model_verdict(record: Dict[str, Any], expected: Any, resolved: Any) -> Optional[bool]:
+    """Verdict from `tool_response.resolvedModel` of the Agent PostToolUse. Evidence only, never overrides a
+    verdict a transcript already gave; the transcript at SubagentStop stays the later authority."""
+    if not isinstance(resolved, str) or not resolved.strip():
+        return None
+    if record.get("pin_source") == "transcript":
+        return record.get("pin_verified")
+    verdict, actual = pin_verdict(expected, [resolved.strip()])
+    if verdict is not None:
+        record["pin_verified"] = verdict
+        record["actual_model"] = actual
+        record["pin_source"] = "resolvedModel"
     return verdict
 
 

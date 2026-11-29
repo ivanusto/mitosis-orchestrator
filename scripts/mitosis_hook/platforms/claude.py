@@ -32,8 +32,8 @@ from ..report import (
     _report_problem,
     store_report_problem,
 )
-from ..pin_verify import claude_handback_report, claude_transcript_models, record_pin_verdict
-from ..routing import NUMBERED_RULE_RE, decide_subagent, find_mutation
+from ..pin_verify import claude_handback_report, claude_transcript_models, record_pin_verdict, record_resolved_model_verdict
+from ..routing import NUMBERED_RULE_RE, decide_subagent, find_mutation, needs_web
 from ..state import (
     apply_escalation,
     escalation_for_record,
@@ -69,15 +69,25 @@ def _claude_subagent_in_scope(subagent_type: str) -> Tuple[bool, str]:
     return False, f"unknown agent type '{raw}' left untouched"
 
 
+def _pin_builtins_mode() -> str:
+    """CLAUDE_MITOSIS_PIN_BUILTINS: '1' = "all" (Explore always scout, general-purpose pinned), '0' = "off",
+    unset/empty/anything else = "tiered" (Explore routed by prompt, everything else untouched)."""
+    value = (_get_env("CLAUDE_MITOSIS_PIN_BUILTINS", default="") or "").strip()
+    return "all" if value == "1" else ("off" if value == "0" else "tiered")
+
+
 def _pin_builtins_enabled() -> bool:
-    """CLAUDE_MITOSIS_PIN_BUILTINS=1 opts in to pinning Claude Code's Explore and general-purpose agents."""
-    return _get_env("CLAUDE_MITOSIS_PIN_BUILTINS", default="0") == "1"
+    """CLAUDE_MITOSIS_PIN_BUILTINS=1: the full opt-in (Explore always scout, general-purpose pinned)."""
+    return _pin_builtins_mode() == "all"
 
 
 def _pinnable_builtin(subagent_type: str) -> str:
-    """'explore' or 'general-purpose' for an unprefixed built-in type when the flag is on, else ''."""
+    """'explore' or 'general-purpose' for an unprefixed built-in type the current mode pins, else ''."""
     bare = (subagent_type or "").strip().lower()
-    if bare in ("explore", "general-purpose") and _pin_builtins_enabled():
+    mode = _pin_builtins_mode()
+    if bare == "explore" and mode in ("all", "tiered"):
+        return bare
+    if bare == "general-purpose" and mode == "all":
         return bare
     return ""
 
@@ -124,9 +134,14 @@ def _handle_claude_task_or_agent(payload: Dict[str, Any], tool_name: str, args: 
 
     builtin = _pinnable_builtin(subagent_type)
     if builtin:
-        if model_req in CLAUDE_SUBAGENT_MODELS:
+        if model_req in CLAUDE_SUBAGENT_MODELS or (builtin == "explore" and model_req not in ("", "inherit")):
             return _passthrough(f"explicit model '{model_req}' honoured")
         if builtin == "explore":
+            if _pin_builtins_mode() == "tiered":
+                tiered = _pin_explore_tiered(payload, args, description, workspace, prompt)
+                if tiered is None:
+                    return _passthrough("built-in Explore routed to the primary tier (CLAUDE_MITOSIS_PIN_BUILTINS=0 disables tiered pinning)")
+                return tiered
             return _pin_explore(payload, tool_name, args, description, workspace, prompt)
     else:
         in_scope, scope_reason = _claude_subagent_in_scope(subagent_type)
@@ -227,14 +242,14 @@ def _handle_claude_task_or_agent(payload: Dict[str, Any], tool_name: str, args: 
     }
 
 
-def _pin_explore(payload: Dict[str, Any], tool_name: str, args: Dict[str, Any], description: str,
-                 workspace: str, prompt: str) -> Dict[str, Any]:
-    """Opt-in pin of the built-in Explore agent to the scout model and effort.
+def _explore_pin(payload: Dict[str, Any], args: Dict[str, Any], description: str, workspace: str,
+                 tier: str, rule: str, reason: str) -> Dict[str, Any]:
+    """Pin the built-in Explore to a tier's model and effort and record it for pin verification and stop pairing.
 
-    Deliberately skips routing, apply_escalation (an armed escalation must survive) and the REPORT FORMAT
-    (the report contract is not enforced for built-ins). Recorded so pin verification and stop pairing work.
+    Deliberately skips apply_escalation (an armed escalation must survive) and the REPORT FORMAT
+    (the report contract is not enforced for built-ins).
     """
-    claude_model = claude_tier_model("flash_lite")
+    claude_model = claude_tier_model(tier)
     updated_input = copy.deepcopy(args)
     updated_input["model"] = claude_model
     caller_effort = str(args.get("effort") or "").strip().lower()
@@ -242,7 +257,7 @@ def _pin_explore(payload: Dict[str, Any], tool_name: str, args: Dict[str, Any], 
         effort: Optional[str] = caller_effort
         effort_note = f"effort {caller_effort} (caller)"
     else:
-        effort = claude_tier_effort("flash_lite")
+        effort = claude_tier_effort(tier)
         if effort:
             updated_input["effort"] = effort
             effort_note = f"effort {effort}"
@@ -250,15 +265,14 @@ def _pin_explore(payload: Dict[str, Any], tool_name: str, args: Dict[str, Any], 
             if caller_effort:
                 updated_input.pop("effort", None)
             effort_note = "effort unpinned"
-    reason = "built-in Explore pinned (CLAUDE_MITOSIS_PIN_BUILTINS=1)"
-    decision = Decision("flash_lite", None, effort, 1.0, "rule", "builtin-pin", reason)
+    decision = Decision(tier, None, effort, 1.0, "rule", rule, reason)
     _record_routing(payload, decision, claude_model, effort, "claude", "Explore")
     state = load_state(payload)
     state.setdefault("pending_spawns", []).append({
         "role": description or "Explore",
         "type": str(args.get("subagent_type") or args.get("subagentType") or "Explore").strip(),
-        "model": "flash_lite",
-        "tier": "flash_lite",
+        "model": tier,
+        "tier": tier,
         "pinned_model": claude_model,
         "workspace": workspace,
         "active_branch": workspace == "branch",
@@ -273,6 +287,29 @@ def _pin_explore(payload: Dict[str, Any], tool_name: str, args: Dict[str, Any], 
             "updatedInput": updated_input,
         }
     }
+
+
+def _pin_explore(payload: Dict[str, Any], tool_name: str, args: Dict[str, Any], description: str,
+                 workspace: str, prompt: str) -> Dict[str, Any]:
+    """CLAUDE_MITOSIS_PIN_BUILTINS=1: pin the built-in Explore agent to the scout model and effort."""
+    return _explore_pin(payload, args, description, workspace, "flash_lite", "builtin-pin",
+                        "built-in Explore pinned (CLAUDE_MITOSIS_PIN_BUILTINS=1)")
+
+
+def _pin_explore_tiered(payload: Dict[str, Any], args: Dict[str, Any], description: str, workspace: str,
+                        prompt: str) -> Optional[Dict[str, Any]]:
+    """Default mode: route the built-in Explore by prompt. None when the router picks neither scout nor worker."""
+    decision = decide_subagent({"TypeName": "", "Role": description, "Prompt": prompt,
+                                "Workspace": workspace, "Model": "inherit"})
+    if decision.tier not in ("flash_lite", "flash"):
+        return None
+    tier, rule = decision.tier, "builtin-pin-tiered"
+    if tier == "flash_lite" and needs_web(f"{description}\n{prompt}"):
+        # Explore has web tools, so the router leaves short web lookups on the scout tier. Web research and
+        # fact-checking quality was never measured on the scout model: keep it on the worker model.
+        tier, rule = "flash", "builtin-pin-tiered-web"
+    reason = f"built-in Explore routed to tier {tier} by prompt (CLAUDE_MITOSIS_PIN_BUILTINS=0 disables)"
+    return _explore_pin(payload, args, description, workspace, tier, rule, reason)
 
 
 def _handle_agent_message(payload: Dict[str, Any], tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -374,8 +411,20 @@ def _pending_spawn_index(pending: List[Dict[str, Any]], hint: str, from_spawn: b
     return None
 
 
+# resolvedModel of Agent tool responses seen by _claude_agent_ids_from_response, by agent id. Read once by
+# _claude_register_agent in the same hook process (PostToolUse calls the two back to back).
+_RESOLVED_MODELS: Dict[str, str] = {}
+
+
+def claude_resolved_model(payload: Dict[str, Any]) -> str:
+    """tool_response.resolvedModel of an Agent PostToolUse ("" when absent or not a string)."""
+    resp = payload.get("tool_response")
+    value = resp.get("resolvedModel") if isinstance(resp, dict) else None
+    return value.strip() if isinstance(value, str) else ""
+
+
 def _claude_register_agent(state: Dict[str, Any], agent_id: str, agent_type_hint: str = "",
-                           from_spawn: bool = False) -> Optional[Dict[str, Any]]:
+                           from_spawn: bool = False, resolved_model: str = "") -> Optional[Dict[str, Any]]:
     """Pair a Claude Code agent id with its pending spawn, or infer a record for a mitosis agent type.
 
     from_spawn: the id was read from an Agent tool response rather than a SubagentStop payload.
@@ -383,9 +432,20 @@ def _claude_register_agent(state: Dict[str, Any], agent_id: str, agent_type_hint
     agent_id = (agent_id or "").strip().lower()
     if not agent_id:
         return None
+    resolved_model = resolved_model or (_RESOLVED_MODELS.pop(agent_id, "") if from_spawn else "")
     subagents: Dict[str, Dict[str, Any]] = state.setdefault("subagents", {})
     if agent_id in subagents:
-        return subagents[agent_id]
+        existing = subagents[agent_id]
+        # A synchronous call stops before its PostToolUse: the record is known, add the resolvedModel evidence.
+        if resolved_model and existing.get("pinned_model") and _get_env("CLAUDE_MITOSIS_VERIFY_PIN", default="1") != "0":
+            if record_resolved_model_verdict(existing, existing["pinned_model"], resolved_model) is False \
+                    and not existing.get("pin_warned"):
+                existing["pin_warned"] = True
+                state.setdefault("pin_warnings", []).append(
+                    f"[Mitosis Orchestrator] Subagent '{existing.get('role') or existing.get('type')}' was pinned to "
+                    f"{existing['pinned_model']} but ran on {existing.get('actual_model')}, possibly a model fallback. "
+                    "Run scripts/mitosis-doctor.py.")
+        return existing
     pending: List[Dict[str, Any]] = state.setdefault("pending_spawns", [])
     hint = (agent_type_hint or "").strip()
     idx = _pending_spawn_index(pending, hint, from_spawn)
@@ -401,6 +461,8 @@ def _claude_register_agent(state: Dict[str, Any], agent_id: str, agent_type_hint
         return None
     record["agent_id"] = agent_id
     record["alive"] = True
+    if resolved_model and record.get("pinned_model") and _get_env("CLAUDE_MITOSIS_VERIFY_PIN", default="1") != "0":
+        record_resolved_model_verdict(record, record["pinned_model"], resolved_model)
     subagents[agent_id] = record
     return record
 
@@ -411,11 +473,17 @@ def _claude_agent_ids_from_response(payload: Dict[str, Any]) -> List[str]:
     # Async launches answer {"isAsync": true, "status": "async_launched", "agentId": "..."}.
     if isinstance(resp, dict) and isinstance(resp.get("agentId"), str) and re.fullmatch(r"[0-9a-fA-F]{8,}", resp["agentId"]):
         ids.append(resp["agentId"].lower())
+    resolved = claude_resolved_model(payload)
+    if resolved:
+        for aid in ids:
+            _RESOLVED_MODELS[aid] = resolved
     for text in _iter_strings(resp):
         for m in CLAUDE_AGENT_ID_RE.finditer(text):
             aid = m.group(1).lower()
             if aid not in ids:
                 ids.append(aid)
+                if resolved:
+                    _RESOLVED_MODELS[aid] = resolved
     return ids
 
 
@@ -507,8 +575,9 @@ def _claude_verify_pin(record: Optional[Dict[str, Any]], payload: Dict[str, Any]
     if record is None or not record.get("pinned_model") or _get_env("CLAUDE_MITOSIS_VERIFY_PIN", default="1") == "0":
         return ""
     models = claude_transcript_models(payload.get("agent_transcript_path"))
-    verdict = record_pin_verdict(record, record["pinned_model"], models)
-    if verdict is not False or record.get("pin_warned"):
+    record_pin_verdict(record, record["pinned_model"], models)
+    # A resolvedModel mismatch from PostToolUse counts too: the transcript may be empty or lag behind.
+    if record.get("pin_verified") is not False or record.get("pin_warned"):
         return ""
     record["pin_warned"] = True
     return (f"[Mitosis Orchestrator] Subagent '{record.get('role') or record.get('type')}' was pinned to "

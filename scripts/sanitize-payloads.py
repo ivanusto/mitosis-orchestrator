@@ -171,8 +171,9 @@ VALUE_RULES = {
     "source": _enum("startup", "resume", "clear", "compact"),
     "type": _enum(
         "text", "message", "tool_use", "tool_result", "image", "thinking", "output_text", "input_text", "function_call",
-        "function_call_output", "reasoning",
+        "function_call_output", "reasoning", "shell", "agent", "monitor",
     ),
+    "platform": _enum("linux", "darwin", "win32"),
     "decision": _enum("allow", "block", "deny", "approve", "ask"),
     "permissionDecision": _enum("allow", "deny", "ask"),
     "hook_event_name": _enum(*CLAUDE_HOOK_EVENTS),

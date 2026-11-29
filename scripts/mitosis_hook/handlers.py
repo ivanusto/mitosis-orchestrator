@@ -144,6 +144,10 @@ def _is_small_regular_file(target: str, cwd: str) -> bool:
 @_releases_state_locks
 def handle_session_start(payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     p = payload or {}
+    if (is_claude_code_payload(p) or is_codex_hook_payload(p)) and str(p.get("agent_id") or "").strip():
+        # A subagent's (post-compaction) SessionStart: the model is the worker's, not the primary's,
+        # and the primary delegation policy must not be pushed at it. No opinion.
+        return {}
     target_file = "config.toml" if (is_codex_payload(p) or "CODEX_CONFIG_PATH" in os.environ) else "settings.json"
     if is_codex_hook_payload(p) and p.get("model"):
         # Codex plugin hooks report the live model; config.toml may name another.
@@ -1147,6 +1151,36 @@ def _claude_escalate(state: Dict[str, Any], payload: Dict[str, Any]) -> str:
     )
 
 
+def _drop_background_running(payload: Dict[str, Any], state: Dict[str, Any], active: List[str]) -> List[str]:
+    """Claude Stop: leave out branch subagents that Claude Code reports as still running in the background.
+
+    background_tasks[].id is the Agent tool's agentId (the key of state["subagents"]). A pending spawn has no
+    id yet, so a running task of the same agent_type stands for it. Missing or malformed list: unchanged.
+    """
+    tasks = payload.get("background_tasks")
+    if not isinstance(tasks, list):
+        return active
+    running = [t for t in tasks if isinstance(t, dict) and str(t.get("status") or "").lower() == "running"]
+    if not running:
+        return active
+    running_ids = {str(t.get("id") or "").strip().lower() for t in running} - {""}
+    running_types = {str(t.get("agent_type") or "").strip().lower() for t in running} - {""}
+    subagents = state.get("subagents", {})
+    out: List[str] = []
+    for cid, m in subagents.items():
+        if m.get("active_branch") and str(cid).strip().lower() not in running_ids:
+            out.append(cid)
+    for m in state.get("pending_spawns", []):
+        if not m.get("active_branch"):
+            continue
+        typ = str(m.get("type") or "").strip().lower()
+        bare = typ.split(":", 1)[-1]
+        if typ and any(t == typ or t.split(":", 1)[-1] == bare for t in running_types):
+            continue
+        out.append(m.get("role", "worker"))
+    return out
+
+
 @_releases_state_locks
 def handle_stop(payload: Dict[str, Any]) -> Dict[str, Any]:
     if is_claude_code_payload(payload) or is_codex_payload(payload):
@@ -1158,6 +1192,8 @@ def handle_stop(payload: Dict[str, Any]) -> Dict[str, Any]:
         notice: Dict[str, Any] = {"systemMessage": " ".join(warnings)} if warnings else {}
         active = [cid for cid, m in state.get("subagents", {}).items() if m.get("active_branch")]
         active += [m.get("role", "worker") for m in state.get("pending_spawns", []) if m.get("active_branch")]
+        if is_claude_code_payload(payload):
+            active = _drop_background_running(payload, state, active)
         if not active:
             save_state(payload, state)
             return notice

@@ -384,8 +384,9 @@ def claude_policy_notice() -> str:
         f"`subagent_type: \"mitosis-orchestrator:flash-lite-scout\"` ({scout_tag}) and multi-file research, "
         "test runs, web/docs research and scoped code edits to "
         f"`subagent_type: \"mitosis-orchestrator:flash-worker\"` ({worker_tag}). "
-        "Untyped `Agent` calls are classified by prompt; other plugins' agents and built-in types "
-        "(Explore, Plan, general-purpose) are left untouched. "
+        "Untyped `Agent` calls are classified by prompt; other plugins' agents are left untouched. "
+        "Built-in Explore is pinned by prompt (lookups to the scout model, research to the worker model; "
+        "CLAUDE_MITOSIS_PIN_BUILTINS=0 turns it off), other built-in types are left untouched. "
         "Subagents answer with the four-line REPORT FORMAT (STATUS / FILES_CHANGED / VERIFICATION / NOTES); the hook appends it to prompts that lack it, so do not ask subagents to find rules/AGENTS.md."
     )
 

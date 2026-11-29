@@ -2001,11 +2001,24 @@ class TestClaudeCodeScopeNarrowing(ClaudeHookBase):
         self.assertIn("academic-research-skills", out["permissionDecisionReason"])
 
     def test_builtin_agent_type_passthrough(self):
-        for t in ("Explore", "Plan", "general-purpose"):
+        # Default (2.8): only Explore is pinned; Plan and general-purpose stay untouched.
+        for t in ("Plan", "general-purpose"):
             call = self.tool("Agent", {"prompt": "grep for foo", "subagent_type": t})
             out = eo.handle_pre_tool_use(call)["hookSpecificOutput"]
             self.assertEqual(out["permissionDecision"], "allow")
             self.assertNotIn("updatedInput", out)
+        call = self.tool("Agent", {"prompt": "grep for foo", "subagent_type": "Explore"})
+        out = eo.handle_pre_tool_use(call)["hookSpecificOutput"]
+        self.assertEqual(out["updatedInput"]["model"], "haiku")
+        os.environ["CLAUDE_MITOSIS_PIN_BUILTINS"] = "0"
+        try:
+            for t in ("Explore", "Plan", "general-purpose"):
+                call = self.tool("Agent", {"prompt": "grep for foo", "subagent_type": t})
+                out = eo.handle_pre_tool_use(call)["hookSpecificOutput"]
+                self.assertEqual(out["permissionDecision"], "allow")
+                self.assertNotIn("updatedInput", out)
+        finally:
+            os.environ.pop("CLAUDE_MITOSIS_PIN_BUILTINS", None)
 
     def test_untyped_explicit_model_honoured(self):
         call = self.tool("Agent", {"prompt": "grep for foo", "model": "opus"})

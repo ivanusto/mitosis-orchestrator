@@ -96,7 +96,8 @@ class Base(unittest.TestCase):
 
 class FlagOffTest(Base):
     def test_unset_and_zero_are_identical_and_untouched(self):
-        for t in ("Explore", "Plan", "general-purpose"):
+        # Unset is "tiered" since 2.8: only Explore differs (see test_explore_tiered_pin); 0 leaves it untouched.
+        for t in ("Plan", "general-purpose"):
             args, a = self.spawn(t)
             os.environ["CLAUDE_MITOSIS_PIN_BUILTINS"] = "0"
             _, b = self.spawn(t)
@@ -107,6 +108,12 @@ class FlagOffTest(Base):
             self.assertEqual(hso["permissionDecision"], "allow")
             self.assertEqual(hso["permissionDecisionReason"],
                              "Mitosis Orchestrator: built-in agent type '%s'; not pinned." % t)
+        self.assertEqual(self.state().get("pending_spawns", []), [])
+
+    def test_zero_leaves_explore_untouched(self):
+        os.environ["CLAUDE_MITOSIS_PIN_BUILTINS"] = "0"
+        _, out = self.spawn("Explore")
+        self.assertNotIn("updatedInput", out["hookSpecificOutput"])
         self.assertEqual(self.state().get("pending_spawns", []), [])
 
 
