@@ -12,6 +12,12 @@
   <a href="./README.md">English Documentation (README.md)</a> · <a href="./CHANGELOG.md">版本紀錄 (Changelog)</a> · <a href="./SECURITY.md">安全性 (Security)</a> · <a href="./CONTRIBUTING.md">貢獻指南 (Contributing)</a> · <a href="./rules/AGENTS.md">編排規則 (Rules)</a>
 </p>
 
+> **2.8.0 新功能：內建 Explore 子代理費用省下約四成（39%）。** Claude Code 內建的 `Explore` 原本會繼承主核模型（opus），現在改依提示詞釘定：單純查詢走 haiku，研究與分析走 sonnet。把一台機器 2026-10-19 至 2026-11-29 的 19 次真實 Explore 呼叫套用牌價，opus 為 16.60 美元，sonnet 為 10.18 美元。token 數不變；省下的比例低於 sonnet 的半價，是因為這些 token 有 91% 是快取讀取，而兩個模型的快取讀取同價。這只是 Explore 的部分：一般帳單中主核占八到九成，整體帳單降幅會小得多。這是用真實用量重新計價的試算，不是對照實驗。細節見[外掛是否真的生效？](#外掛是否真的生效240)與 [2.8.0 版本紀錄](./CHANGELOG.md)。
+
+<p align="center">
+  <img src="./assets/explore-cost-zh.png" width="100%" alt="19 次真實 Explore 呼叫套用牌價：opus 16.60 美元，2.8.0 分層釘定改用 sonnet 後 10.18 美元，省 39%；兩者的快取讀取同價" />
+</p>
+
 ---
 
 ## 專案簡介：為什麼命名為 Mitosis（有絲分裂）？
@@ -22,7 +28,7 @@
 - **執行子代理（`flash-worker` · `worker`）**：負責跨檔案程式碼探索、呼叫圖（Call-Graph）追蹤、外部文件查證、撰寫與執行測試，以及在明確允許清單內的局部修改。
 - **偵察子代理（`flash-lite-scout` · `explorer`）**：負責高併發、低延遲的唯讀單跳偵察：快速定位檔案與符號、執行 `grep`/`glob` 搜尋、切片檢視 `.log` 與 `transcript.jsonl`，以及單一檔案結構摘要。agy 1.5 起偵察子代理只有 `read_file`，只能讀主代理指名的路徑；搜尋、列目錄與 git 檢查改派 `flash-worker`。
 
-**用途。** 把主核的情境與雜訊式的讀取隔開，以及對真正可平行的工作做平行處理。這兩點都沒有在下方的對照實驗中量測；我們唯一做過的成本比較沒有發現節省（見[外掛是否真的生效？](#外掛是否真的生效240)）。
+**用途。** 把主核的情境與雜訊式的讀取隔開，以及對真正可平行的工作做平行處理。這兩點都沒有在下方的對照實驗中量測；我們唯一做過的成本比較沒有發現節省（見[外掛是否真的生效？](#外掛是否真的生效240)）。上方 2.8.0 的 Explore 數字範圍較窄：只是把一種子代理從主核模型移開。
 
 ## 實際畫面
 

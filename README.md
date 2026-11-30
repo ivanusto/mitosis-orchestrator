@@ -12,6 +12,12 @@
   <a href="./README.zh-TW.md">繁體中文說明 (README.zh-TW.md)</a> · <a href="./CHANGELOG.md">Changelog</a> · <a href="./SECURITY.md">Security</a> · <a href="./CONTRIBUTING.md">Contributing</a> · <a href="./rules/AGENTS.md">Orchestration Rules</a>
 </p>
 
+> **New in 2.8.0: built-in Explore subagents cost about 39% less.** Claude Code's built-in `Explore` used to inherit the primary model (opus). It is now pinned by prompt: plain lookups go to haiku, research and analysis go to sonnet. Repricing 19 real Explore calls (one machine, 2026-10-19 to 2026-11-29) at list price gives US$16.60 on opus against US$10.18 on sonnet. The token count does not change, and the saving is smaller than sonnet's half price because 91% of those tokens are cache reads, which cost the same on both models. This is the Explore share only: the primary is 80% to 90% of a typical bill, so the whole bill drops far less. It is a repricing of real usage, not a controlled comparison. Details: [Is the plugin taking effect?](#is-the-plugin-taking-effect-240) and the [2.8.0 changelog](./CHANGELOG.md).
+
+<p align="center">
+  <img src="./assets/explore-cost-en.png" width="100%" alt="19 real Explore calls repriced at list price: US$16.60 on opus, US$10.18 on sonnet after the 2.8.0 tiered pin, a 39% saving; cache reads cost the same on both" />
+</p>
+
 ---
 
 ## Overview: Why Mitosis?
@@ -22,7 +28,7 @@ Inspired by biological **mitosis (cell division)**, **Mitosis Orchestrator** tre
 - **Execution Daughter Cells (`flash-worker` · `worker`)**: Execute parallel multi-file analysis, documentation/web research, scoped code edits, and unit/integration test loops within an explicit file allowlist.
 - **Reconnaissance Daughter Cells (`flash-lite-scout` · `explorer`)**: Perform high-fan-out, single-hop read-only lookups: locating symbols, running `grep`/`glob` searches, slicing `.log` or `transcript.jsonl` files, and inspecting single configs at minimal latency.
 
-**What it is for.** Isolating the primary's context from noisy reads, and parallelism for work that really is parallel. Neither was measured in the comparison experiment below; the one cost comparison we ran found no saving (see [Is the plugin taking effect?](#is-the-plugin-taking-effect-240)).
+**What it is for.** Isolating the primary's context from noisy reads, and parallelism for work that really is parallel. Neither was measured in the comparison experiment below; the one cost comparison we ran found no saving (see [Is the plugin taking effect?](#is-the-plugin-taking-effect-240)). The 2.8.0 Explore figure above is a narrower thing: one kind of subagent moved off the primary model.
 
 ## Screenshots
 
