@@ -296,6 +296,18 @@ def _pin_explore(payload: Dict[str, Any], tool_name: str, args: Dict[str, Any], 
                         "built-in Explore pinned (CLAUDE_MITOSIS_PIN_BUILTINS=1)")
 
 
+# An Explore prompt that asks for judgment rather than a lookup. Explore replaces a subagent that would otherwise
+# inherit the primary model, so analysis stays on the worker model even when the router calls it read-only.
+_EXPLORE_ANALYSIS_RE = re.compile(
+    r"\b(?:why|explain\w*|summar(?:y|i[sz]e\w*)|review\w*|audit\w*|compar(?:e|es|ed|ing|ison)|assess\w*|"
+    r"analy[sz]\w*|evaluat\w*|judge\w*|correct(?:ly|ness)?|race(?:s|d)?|root[- ]cause|architecture|design|"
+    r"secur\w*|vulnerab\w*|investigat\w*|diagnos\w*|trade-?offs?|reason(?:s|ing)?|how\s+(?:\S+\s+){0,6}?works?|"
+    r"how\s+(?:do|does|did|is|are|was|were|can|should|would))\b|"
+    r"為什麼|为什么|為何|为何|說明|说明|解釋|解释|架構|架构|審查|审查|評估|评估|分析|比較|比较|安全|原因|根因|摘要|總結|总结|"
+    r"正確|正确|合理|怎麼|怎么|如何|設計|设计",
+    re.IGNORECASE)
+
+
 def _pin_explore_tiered(payload: Dict[str, Any], args: Dict[str, Any], description: str, workspace: str,
                         prompt: str) -> Optional[Dict[str, Any]]:
     """Default mode: route the built-in Explore by prompt. None when the router picks neither scout nor worker."""
@@ -308,6 +320,8 @@ def _pin_explore_tiered(payload: Dict[str, Any], args: Dict[str, Any], descripti
         # Explore has web tools, so the router leaves short web lookups on the scout tier. Web research and
         # fact-checking quality was never measured on the scout model: keep it on the worker model.
         tier, rule = "flash", "builtin-pin-tiered-web"
+    elif tier == "flash_lite" and _EXPLORE_ANALYSIS_RE.search(f"{description}\n{prompt}"):
+        tier, rule = "flash", "builtin-pin-tiered-analysis"
     reason = f"built-in Explore routed to tier {tier} by prompt (CLAUDE_MITOSIS_PIN_BUILTINS=0 disables)"
     return _explore_pin(payload, args, description, workspace, tier, rule, reason)
 

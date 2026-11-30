@@ -137,6 +137,8 @@ Mitosis Orchestrator 在三大平台都支援尖端推理模型擔任主核，�
 - Pro／Ultra 訂閱使用者：使用 Neon High。
 - 循序、單執行緒的寫程式工作，不要預設使用 XHigh 或 Orchestrator。Orchestrator 本身已在內部分工，外掛派工會疊加其上。自 2.7.8 起，外掛會為此加上一行提示（`AGY_MITOSIS_PRIMARY_ADVICE=0` 可關閉）。
 
+自 agy 1.5.20 起，`agy models` 也列出 Claude Opus 5.5 與 Sonnet 5.5，本外掛在 agy 上視為尖端主核接受（`gpt-oss-120b` 會警告）。
+
 限制：每格 n=3、單一作者、成本為 token 等值、快取命中率可能反映上市首日的伺服器狀態、Carbon 未在相同條件下量測，且這些執行並未載入本外掛。
 
 ---
@@ -154,13 +156,13 @@ Mitosis Orchestrator 在三大平台都支援尖端推理模型擔任主核，�
 
 | 平台 | 已驗證版本 | 驗證日期 | 方式 |
 | --- | --- | --- | --- |
-| Claude Code | 2.1.322 | 2026-11-10 | 以 claude-fable-5-2 為主核實跑 headless smoke 與互動背景代理 |
-| Codex CLI | 0.169.1 | 2026-11-18 | 以 gpt-6.2-sol 為主核實跑已安裝外掛（派出偵察與執行子代理），並以 gpt-6.2-astra 為主核實跑 |
-| agy | 1.5.12 | 2026-11-19 | 以 gemini-4-neon-high 與 gemini-pro-orchestrator-neon 為主核做 headless /orchestrate 實跑，並在安裝外掛的隔離環境以 Neon High 跑 harness-bench 第 03 題 |
+| Claude Code | 2.1.332 | 2026-11-30 | 以 opus 為主核，做 headless 實跑（內建 Explore 查詢釘定 haiku，另有 flash-lite-scout）與互動式背景代理實跑（網路研究型 Explore 釘定 sonnet，另有 flash-worker） |
+| Codex CLI | 0.172.0 | 2026-11-30 | 以隔離的 CODEX_HOME 載入分支版外掛，gpt-6.2-sol 為主核，派出一個 explorer 與一個 worker |
+| agy | 1.5.20 | 2026-11-30 | 以 gemini-4-hydrogen-high 與 claude-opus-5-5-high 為主核做 headless /orchestrate 實跑 |
 
-- Claude Code：Agent 工具現在內建 `fork` 與 `web-fetch` 兩種類型，兩者都不釘定。`--model fable` 會解析為 `claude-fable-5-2`。
-- Codex CLI：GPT-6.2 只有 Astra（`gpt-6.2-astra`）與 Sol（`gpt-6.2-sol`），兩者都視為尖端主核，預設主核改為 `gpt-6.2-sol`。6.2 沒有 Terra 與 Luna，執行子代理維持 `gpt-6.1-terra`、偵察子代理維持 `gpt-6-luna`。6.2 的 API 拒絕推理等級 `none`；本外掛只釘定 `low` 與 `medium`。子代理 rollout 的第一個 `turn_context` 記錄主核模型、最後一個記錄釘定模型，釘定驗證讀的是最後一個。舊版 Codex 寫下的 `models_cache.json` 可能還沒有列出 6.2 模型。
-- agy：Gemini 4 Neon（`gemini-4-neon-low|medium|high|xhigh`，agy 1.5.11 以上）比照 Carbon，各等級都視為尖端主核。Orchestrator (Neon)（`gemini-pro-orchestrator-neon`）由 Neon 規劃，與 Carbon 相同，執行時交給 `gemini-flash-worker-agy`。agy 預設主核改為 Gemini 4 Hydrogen (High)。XHigh 等級與 Orchestrator 主核會收到一次成本提醒（`AGY_MITOSIS_PRIMARY_ADVICE=0` 關閉）；agy SessionStart payload 帶有當下的 `modelName`，提醒以它為準，不看 settings.json。Gemini 4 Hydrogen（`gemini-4-hydrogen-low|medium|high|xhigh`）在 High 與 XHigh 時視為尖端主核，Low 與 Medium 會警告。Orchestrator (Carbon)（`gemini-pro-orchestrator`）與 Orchestrator (Argon)（`gemini-pro-orchestrator-argon`）視為尖端模型；兩者內部已分工規劃與執行，本外掛的子代理派工會疊加其上。Orchestrator (Carbon) 在 `exit_plan_mode` 後交給內部執行者，hook 收到的 `modelName` 是 `gemini-flash-worker-agy`，外掛接受且不發非尖端警告；實測中 Orchestrator (Argon) 全程維持自己的 id。`flash` 與 `flash_lite` 子代理層級由伺服器端解析，CLI 日誌與 hook payload 都看不到實際模型，`flash` 是否已改指 Hydrogen 尚未驗證。`agy models` 只在 ADC 登入時列出 Gemini 4 Carbon。agy 1.5.x 沒有列目錄、grep、glob、find 工具：偵察子代理只拿到 `read_file` 與 `send_message`，只讀指名路徑，需要搜尋時回報 BLOCKED。print 模式下，子代理寫入實際路徑不在 `/tmp` 下的檔案，即使有 `--mode accept-edits` 也會被軟拒絕，該子代理隨之取消；print 模式不理會 hook 的 `permissionOverrides`，`allow` 與 `ask` 都一樣。1.5.7 以後的 headless 執行若未指定 `--mode`，預設為 Auto mode。
+- Claude Code：payload 欄位與 2.1.322 相比沒有變動。Agent 的 PostToolUse 在同步與背景（`async_launched`）結果中都帶有 `tool_response.resolvedModel`。Stop 與 SubagentStop 帶有 `background_tasks`（id 等於 Agent 的 agentId，狀態為 `running`；Monitor 腳本自 2.1.329 起類型為 `monitor`）。自 2.1.323 起，子代理壓縮對話後會送出帶有 `agent_id` 與 `agent_type` 的 SessionStart。內建的 `fork`、`web-fetch` 與萬用的 `claude` 類型都不釘定；`web-fetch` 本來就跑在 haiku。
+- Codex CLI：payload 欄位與 0.169.1 相比沒有變動。explorer 實際跑 `gpt-6-luna`、worker 實際跑 `gpt-6.1-terra`（pin_verified），兩份報告都通過。0.172 的 hook 信任雜湊與 mitosis-doctor 的算法一致（`tests/codex_trust_oracle.py`，全數 PASS），因此 doctor 現在把 0.172 視為已驗證。全新的 CODEX_HOME 在 TUI 接受審查前會拒絕外掛 hook（`codex exec` 輸出完全沒有 `hook:` 行）。GPT-6.2 只有 Astra（`gpt-6.2-astra`）與 Sol（`gpt-6.2-sol`），兩者都視為尖端主核，預設主核為 `gpt-6.2-sol`。6.2 沒有 Terra 與 Luna，執行子代理維持 `gpt-6.1-terra`、偵察子代理維持 `gpt-6-luna`。6.2 的 API 拒絕推理等級 `none`；本外掛只釘定 `low` 與 `medium`。子代理 rollout 的第一個 `turn_context` 記錄主核模型、最後一個記錄釘定模型，釘定驗證讀的是最後一個。
+- agy：`agy models` 現在另外列出 Claude Opus 5.5 與 Sonnet 5.5（low、medium、high）以及 gpt-oss-120b。Claude 模型在 agy 上視為尖端主核；gpt-oss-120b 會警告。`--model` 與 settings.json 不同時，SessionStart 現在採用當下的 `modelName`。payload 欄位與 1.5.12 相比沒有變動。Gemini 4 Neon、Hydrogen、Carbon 與 Orchestrator 模型（Neon、Carbon、Argon）的處理與先前相同；Orchestrator 把執行交給 `gemini-flash-worker-agy`，Planner 與 Executor 模型和推理等級相同時以單代理執行（1.5.17）。`flash` 與 `flash_lite` 層級由伺服器端解析，看不到實際模型。1.5.20 上偵察子代理自報的工具為 `read_file`、`manage_task`（1.1.13 起內建，只能列出或終止該代理自己的背景工作）與 `send_message`，因此偵察子代理只讀指名路徑，需要搜尋時回報 BLOCKED。執行子代理的工具為 `run_command`、`manage_task`、`read_file`、`write_file`、`edit_file`、`search_web`、`send_message`。print 模式下，子代理寫入實際路徑不在 `/tmp` 下的檔案，即使有 `--mode accept-edits` 也會被軟拒絕，且不理會 hook 的 `permissionOverrides`。
 <!-- END GENERATED: compat -->
 
 ### 平台一：Google Antigravity (`agy` 1.4 以上)
@@ -168,7 +170,7 @@ Mitosis Orchestrator 在三大平台都支援尖端推理模型擔任主核，�
 ```bash
 git clone https://github.com/ivanusto/mitosis-orchestrator.git ~/mitosis-orchestrator
 agy plugin install ~/mitosis-orchestrator
-agy plugin list            # mitosis-orchestrator (enabled, 2.7.8)
+agy plugin list            # mitosis-orchestrator (enabled, 2.8.0)
 ```
 
 也可以直接 clone 到全域外掛目錄，`agy` 會自動載入該目錄下的每個外掛：
@@ -251,7 +253,7 @@ Codex 0.163（multi-agent v2）在 hook payload 裡把代理工具命名為 `col
 | `SessionStart` | 讀取設定檔，若主模型不是支援的尖端模型則發出**警告**並注入 Mitosis 編排政策；僅在啟用 `*_MITOSIS_PIN_SETTINGS=1` 時改寫設定檔。 |
 | `PreInvocation`（agy）· `UserPromptSubmit`（Claude Code / Codex） | 每回合檢查即時模型；若切換到非尖端模型，每回合提醒一次。同時重設單回合編輯計數（`turn_edited_files`）與連續失敗計數（`consecutive_failures`；agy 只在 `invocationNum` 回到 0 時）。 |
 | `PreToolUse` · `invoke_subagent`（agy） | 自動判定子代理應綁定執行或偵察層級（agy 僅依 `Prompt`、`TypeName`、`Workspace` 判斷，不讀簡短的 `Role` 標籤，以免「Add Scout」之類的標籤被誤判為修改動詞）。agy 1.4.6 每個子代理送出一次扁平呼叫（`Prompt`、`Role`、`TypeName`、`Model`、`Workspace`），而非 `Subagents` 清單；兩種形式皆已支援，且只覆寫有變動的頂層欄位。強訊號（測試、除錯、修改動詞）一律優先於查找關鍵字；偵察子代理被指派修改任務時自動升級為執行子代理；提示詞缺少 `REPORT FORMAT` 區塊時自動補上。 |
-| `PreToolUse` · `Agent`（Claude Code） | **只**改寫本外掛自己的型別（`flash-worker`、`flash-lite-scout`，有無 `mitosis-orchestrator:` 前綴皆可）與未指定型別且 `model: inherit` 的 `Agent` 呼叫。其他外掛的 agent、內建型別（`Explore`、`Plan`、`general-purpose` 等）與明確指定模型的呼叫一律原樣放行。同時釘定 `effort`（scout `low`、worker `medium`；呼叫端自帶的合法值優先；`CLAUDE_MITOSIS_PIN_EFFORT=0` 關閉），並為缺少 `REPORT FORMAT` 區塊的提示詞自動補上（`CLAUDE_MITOSIS_APPEND_REPORT_FORMAT=0` 關閉）。`CLAUDE_MITOSIS_PIN_SUBAGENTS=0` 可整個關閉。選用的 `CLAUDE_MITOSIS_PIN_BUILTINS=1`（預設關閉）會另外釘定內建的 `Explore`（scout 模型與 effort），並把 `general-purpose` 當作未指定型別的呼叫處理；明確指定模型仍會放行，`Plan` 與其他內建型別維持原樣。限制請見環境變數表。 |
+| `PreToolUse` · `Agent`（Claude Code） | **只**改寫本外掛自己的型別（`flash-worker`、`flash-lite-scout`，有無 `mitosis-orchestrator:` 前綴皆可）與未指定型別且 `model: inherit` 的 `Agent` 呼叫。其他外掛的 agent、`Explore` 以外的內建型別（`Plan`、`general-purpose`、`claude`、`fork`、`web-fetch`）與明確指定模型的呼叫一律原樣放行。同時釘定 `effort`（scout `low`、worker `medium`；呼叫端自帶的合法值優先；`CLAUDE_MITOSIS_PIN_EFFORT=0` 關閉），並為缺少 `REPORT FORMAT` 區塊的提示詞自動補上（`CLAUDE_MITOSIS_APPEND_REPORT_FORMAT=0` 關閉）。`CLAUDE_MITOSIS_PIN_SUBAGENTS=0` 可整個關閉。自 2.8.0 起，內建的 `Explore` 預設會釘定（「分級」：由路由器判斷，查詢走 scout 的模型與 effort，研究、跨多檔案的工作、任何網路查詢，以及帶分析線索（為什麼、說明、解釋、架構、審查、評估、分析、比較、安全、原因、摘要、總結等）的提示詞走 worker 的模型與 effort，只有單純查詢才用 haiku）；`CLAUDE_MITOSIS_PIN_BUILTINS=0` 關閉內建釘定，`=1` 沿用 2.7 的選用行為（`Explore` 一律走 scout，`general-purpose` 當作未指定型別處理）。明確指定的模型一律放行。限制請見環境變數表。 |
 | `PreToolUse` · `spawn_agent` / `codex exec`（Codex） | 依提示詞分類，將子代理綁定到 `gpt-6-luna`（偵察）或 `gpt-6.1-terra`（執行）。Codex 不讓 hook 讀訊息時（0.163 傳的是加密字串），改依呼叫指定的 `agent_type` 決定，訊息原樣保留；沒指定角色的呼叫一律綁到 `worker`。 |
 | `PreToolUse` · `send_message`（agy / Codex）· `SendMessage`（Claude Code）· `followup_task`（Codex） | 攔截對偵察子代理發送程式碼修改或超過 3 個編號步驟的追加指令；Codex 的 `followup_task` 另外比照新任務分類。Claude Code 端的收件者以 `PostToolUse` / `SubagentStop` 配對到的 agent id 辨識，Codex 端以 `spawn_agent` 時登記的 `task_name` 辨識。hook 讀不到內容的 Codex 追加指令，送給偵察子代理一律拒絕，請改開新的 explorer 或交給 worker。 |
 | `PreToolUse` · 偵察子代理自己的工具（Claude Code / Codex） | `flash-lite-scout` 與 Codex `explorer` 不論提示詞怎麼寫，都不能用 `Write` / `Edit` / `apply_patch`，shell 指令也要通過唯讀白名單。這項檢查讀的是指令文字，讀不準就拒絕，並不是沙盒（見 [SECURITY.md](./SECURITY.md)）。 |
@@ -412,7 +414,7 @@ v9（80 個提示詞，於 commit 4ec78be 封存）每個版本以獨立程序�
 - **agy 斷路器現在真的有作用，預設只提醒。** 先前它不可能觸發。`*_MITOSIS_CIRCUIT_BREAKER_MODE=enforce` 才會拒絕。Claude Code 與 Codex 從未計入真實失敗，這點沒有改變。
 - **agy headless 寫檔：** print 模式不理會 hook 的 `permissionOverrides`，所以 `*_MITOSIS_AUTO_ALLOW` 無法放行 headless 的 `write_file`，請改用 `--mode accept-edits`。
 - **真實 payload fixtures** 與 `scripts/payload-shape.py`，可在 CLI 更新時看出格式變動，步驟見 `CONTRIBUTING.md`。
-- **Explore 釘定已量測：** 36 次封存的查詢實跑，兩組都答對 90/90，費用中位數是繼承組的 51%。兩組都碰到滿分上限，提示詞也強制委派，所以這不是通用的節省幅度，詳見 `evals/builtin-pin/RESULTS.md`。預設維持關閉。
+- **Explore 釘定已量測：** 36 次封存的查詢實跑，兩組都答對 90/90，費用中位數是繼承組的 51%。兩組都碰到滿分上限，提示詞也強制委派，所以這不是通用的節省幅度，詳見 `evals/builtin-pin/RESULTS.md`。自 2.8.0 起預設啟用分級釘定（查詢走 haiku，研究走 sonnet）。
 
 完整內容見 [CHANGELOG.md](./CHANGELOG.md)。
 
@@ -445,6 +447,8 @@ v9（80 個提示詞，於 commit 4ec78be 封存）每個版本以獨立程序�
 2.4.0 關心的是外掛是否真的生效，而不是路由準確度。
 
 **實測使用情形。** 一台機器，2026-10-23 至 2026-11-02，互動式 Claude Code，使用 `mitosis-cost-report.py --fleet`：40 個 session、5,799 次主核工具呼叫、27 次 `Agent` 呼叫（0.5%）；Bash 占工具呼叫的 77%。主核約 492 美元，子代理約 11.4 美元（2.3%）。子代理支出中有 23.8% 未釘定（2 次 `Explore` 呼叫，2.71 美元），沒有任何子代理跑在 haiku。限制：單一使用者、單一機器、11 天、牌價。
+
+**內建代理的實測使用（2.8.0）。** 一台機器，2026-11-19 至 2026-11-29，63 個 session：49 次 `Agent` 呼叫中，`web-fetch` 31 次（內建，本來就跑 haiku）、`flash-worker` 13 次（sonnet）、`Explore` 5 次、`flash-lite-scout` 0 次。5 次 `Explore` 全部繼承 opus，約用 1,290 萬 token，多數是快取讀取，與 13 次 worker 的 1,190 萬大致相當。因此 2.8.0 預設釘定 `Explore`：單純查詢走 haiku，研究、分析與網路查詢走 sonnet。離線重放該機器的 63 則 Explore 提示詞（加入分析線索規則後結果相同），58 則走 sonnet、5 則走 haiku。封存實驗只量測了單純查詢；研究任務的品質與節省幅度並未量測。
 
 **Doctor。** `python3 scripts/mitosis-doctor.py` 逐平台檢查已安裝的外掛，輸出 OK、WARN、FAIL、UNKNOWN 或 SKIP。它以各平台的 payload（含 cp950 主控台下的中文文字）執行每個安裝的實際 hook 指令鏈，並讀取 heartbeat。無法判定的項目一律是 UNKNOWN，絕不是 OK。結束碼 0 表示全部 OK 或 SKIP，1 表示有 WARN 或 UNKNOWN，2 表示有 FAIL。2.5.0 起 doctor 以本機檔案重新計算 Codex hook 信任雜湊（`trust.<event>` 列為宣告雜湊，`trust.bundle` 列為內容雜湊；舊的 `trust_hash` UNKNOWN 列已移除）。相符即為定論；不相符時，只有雜湊方式已對照原始碼確認的 Codex 版本（0.166，POSIX）才是確定的 FAIL，其他版本為 UNKNOWN。所以健康的 Codex 安裝現在可以回傳 0，agy 仍回傳 1，因為其子代理的模型無法檢查。更新後在 Codex 接受 review 之前，`trust.bundle` 會是 FAIL。資訊列 `heartbeat.report`（被拒回報的類別）、`codex.scout_shell_rules`（Codex 偵察者適用哪一組規則）與 `<platform>.cli_verified`（已安裝的 CLI 是否比 `spec/compat.toml` 記錄的版本新）不會產生 WARN，也不會改變結束碼。旗標：`--platform`、`--json`、`--root`、`--home`，以及 `--live`（實際跑一個 session，會花錢）。測試以故障注入重現它要抓的問題：Codex 命名空間、agy 扁平參數、cp950 與缺少 Python。
 
@@ -513,7 +517,7 @@ v9（80 個提示詞，於 commit 4ec78be 封存）每個版本以獨立程序�
 | `*_MITOSIS_PRIMARY_MODEL` | `Gemini 4 Hydrogen (High)` · `opus` · `gpt-6.2-sol` | 啟用自動綁定時的目標模型（依平台預設）。 |
 | `AGY_ALLOW_NON_MITOSIS_PRIMARY` / `*_MITOSIS_ALLOW_NON_PRIMARY` | `0` | 設為 `1` 可關閉所有非尖端主模型的警告。 |
 | `CLAUDE_MITOSIS_PIN_SUBAGENTS` | `1` | 設為 `0` 時 Claude Code 端完全不改寫 `Agent` 呼叫。 |
-| `CLAUDE_MITOSIS_PIN_BUILTINS` | `0` | 設為 `1` 時，另外釘定未指定模型的 Claude Code 內建 agent：`Explore` 使用 scout 的模型與 effort，`general-purpose` 當作未指定型別的呼叫處理。`Plan` 與其他內建型別不動。`Explore` 在 36 次封存的查詢實跑中兩組都答對 90/90，費用中位數是繼承組的 51%，但兩組都碰到滿分上限，提示詞也強制委派，所以不宣稱通用的節省幅度，詳見 [`evals/builtin-pin/RESULTS.md`](./evals/builtin-pin/RESULTS.md)。`general-purpose` 未量測。在一台機器上，2026-10-23 至 2026-11-04 期間，未釘定的內建 agent 約占子代理花費的 30%。開啟後 `Explore` 以 haiku 執行，但不會取得 scout 的 Bash 白名單，其停止事件不會阻擋也不會升級；SendMessage 守衛仍然適用。`Explore` 的唯讀限制來自 Claude Code 自身對該 agent 的工具清單，並非本外掛。未釘定的花費一律會回報（`mitosis-cost-report.py --fleet` 在列上標示 `unpinned`；doctor 在 `claude.heartbeat.builtin` 顯示內建 agent 停止次數）。 |
+| `CLAUDE_MITOSIS_PIN_BUILTINS` | 未設定（分級） | 未設定（2.8.0 起的預設，「分級」）：未指定模型的內建 `Explore` 由路由器判斷；查詢使用 scout 的模型與 effort（haiku、low），研究、跨多檔案的工作、任何網路查詢與帶分析線索（為什麼、說明、解釋、架構、審查、評估、分析、比較、安全、原因、摘要、總結等）的提示詞使用 worker 的模型與 effort（sonnet、medium）；只有單純查詢（某物定義在哪、哪個檔案、列出檔案、git log）才用 haiku。`0`：完全不釘定內建 agent。`1`：2.7 的選用行為（`Explore` 一律走 scout，`general-purpose` 當作未指定型別處理）。`Plan`、`claude`、`fork`、`web-fetch` 與其他內建型別不動。`Explore` 在 36 次封存的查詢實跑中兩組都答對 90/90，費用中位數是繼承組的 51%，但兩組都碰到滿分上限，提示詞也強制委派，所以不宣稱通用的節省幅度，詳見 [`evals/builtin-pin/RESULTS.md`](./evals/builtin-pin/RESULTS.md)。`general-purpose` 未量測，研究任務完全未量測。在一台機器上，2026-10-23 至 2026-11-04 期間，未釘定的內建 agent 約占子代理花費的 30%。被釘定的 `Explore` 以 haiku 或 sonnet 執行，但不會取得 scout 的 Bash 白名單，其停止事件不會阻擋也不會升級；SendMessage 守衛仍然適用。`Explore` 的唯讀限制來自 Claude Code 自身對該 agent 的工具清單，並非本外掛。未釘定的花費一律會回報（`mitosis-cost-report.py --fleet` 在列上標示 `unpinned`；doctor 在 `claude.heartbeat.builtin` 顯示內建 agent 停止次數）。 |
 | `CLAUDE_MITOSIS_SCOUT_MODEL` · `CLAUDE_MITOSIS_WORKER_MODEL` | `haiku` · `sonnet` | Claude Code 各階層釘定的模型（`haiku`、`sonnet`、`opus`、`fable`）；不合法的值會退回預設。 |
 | `CLAUDE_MITOSIS_PIN_EFFORT` | `1` | 設為 `0` 時 Claude Code 端不再為釘定的 `Agent` 呼叫加上 `effort`（模型仍會釘定）。 |
 | `CLAUDE_MITOSIS_SCOUT_EFFORT` · `CLAUDE_MITOSIS_WORKER_EFFORT` | `low` · `medium` | Claude Code 各階層釘定的 effort（`low`、`medium`、`high`、`xhigh`、`max`）；呼叫端自帶的合法 `effort` 優先。 |

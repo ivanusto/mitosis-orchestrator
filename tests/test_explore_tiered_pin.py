@@ -42,6 +42,25 @@ class TieredDefaultTest(Base):
             self.assertEqual((upd["model"], upd["effort"]), ("sonnet", "medium"), prompt)
             self.assertEqual(_RECENT_DECISIONS[-1].rule, "builtin-pin-tiered-web")
 
+    def test_short_analysis_goes_to_worker(self):
+        for prompt in ("Why does test_login fail? Read the traceback in out.log.",
+                       "Is the retry logic in client.py correct?",
+                       "Summarize the architecture of this repo.",
+                       "How do the hooks get installed on Codex? Look at scripts/setup-codex.py.",
+                       "檢查 auth.py 有沒有安全問題",
+                       "說明這個專案的架構"):
+            _, out = self.spawn("Explore", prompt)
+            upd = out["hookSpecificOutput"]["updatedInput"]
+            self.assertEqual(upd["model"], "sonnet", prompt)
+            self.assertEqual(_RECENT_DECISIONS[-1].rule, "builtin-pin-tiered-analysis", prompt)
+
+    def test_plain_lookups_stay_on_scout(self):
+        for prompt in ("Where is parse_config defined?", "Which file defines the CLI entry point?",
+                       "List every file under src/ that imports requests.", "How many tests are in tests/?",
+                       "Show the value of DEBUG in settings.py", "找出所有呼叫 save_state 的地方"):
+            _, out = self.spawn("Explore", prompt)
+            self.assertEqual(out["hookSpecificOutput"]["updatedInput"]["model"], "haiku", prompt)
+
     def test_empty_env_is_tiered(self):
         os.environ["CLAUDE_MITOSIS_PIN_BUILTINS"] = ""
         _, out = self.spawn("Explore", LOOKUP)

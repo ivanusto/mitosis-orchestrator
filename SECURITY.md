@@ -28,7 +28,7 @@ These are the behaviours that matter for a security review. They are documented 
 
 ## Opt-in pinning of built-in agents
 
-`CLAUDE_MITOSIS_PIN_BUILTINS=1` (off by default) lets the PreToolUse hook set `model` and `effort` on Claude Code's built-in `Explore` agent and route `general-purpose` like an untyped call. With it on, `Explore` runs on the scout model but does not get the scout Bash allowlist, and its stops do not block or escalate; the SendMessage guard still applies. Its read-only limit comes from Claude Code's own tool list for that agent, not from this plugin. The quality impact of a cheaper model on these built-ins has not been measured and no saving is claimed. The heartbeat counts built-in agent stops by fixed name only (`Explore`, `Plan`, `general-purpose`, `other`), never prompts, paths or text.
+Since 2.8.0 the PreToolUse hook pins `model` and `effort` on Claude Code's built-in `Explore` agent by default (plain lookups to the scout model, research and analysis to the worker model); `CLAUDE_MITOSIS_PIN_BUILTINS=0` turns this off and `=1` also routes `general-purpose` like an untyped call. A pinned `Explore` runs on the scout or worker model but does not get the scout Bash allowlist, and its stops do not block or escalate; the SendMessage guard still applies. Its read-only limit comes from Claude Code's own tool list for that agent, not from this plugin. The quality impact of a cheaper model on research has not been measured and no saving is claimed. The heartbeat counts built-in agent stops by fixed name only (`Explore`, `Plan`, `general-purpose`, `other`), never prompts, paths or text.
 
 ## Payload capture for test fixtures
 

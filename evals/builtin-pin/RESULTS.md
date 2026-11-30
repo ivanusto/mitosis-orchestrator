@@ -23,6 +23,8 @@ Total by model across the 18 runs of each arm: pinned 3.80 USD opus and 0.13 USD
 
 ## Action
 
-`CLAUDE_MITOSIS_PIN_BUILTINS` stays off by default in 2.7, as the protocol fixed before the runs. It is opt-in, with these numbers for anyone choosing it. This is a measurement on one task shape, not a general saving.
+`CLAUDE_MITOSIS_PIN_BUILTINS` stayed off by default in 2.7, as the protocol fixed before the runs (2.8.0 changed this, see the dated line at the end). It is opt-in, with these numbers for anyone choosing it. This is a measurement on one task shape, not a general saving.
 
 Raw data is not in the repository. The rule, schedule and harness are in `PROTOCOL.md` and `run.py`.
+
+2026-11-30: 2.8.0 turned on a tiered variant by default (lookups to haiku, research and web lookups to sonnet), because on one machine over 2026-11-19 to 2026-11-29 all 5 `Explore` calls inherited opus and cost about as many tokens as 13 worker runs, and because this experiment covers simple lookups only. The results above are unchanged; research tasks were not measured.
