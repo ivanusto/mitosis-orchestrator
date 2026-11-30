@@ -207,6 +207,18 @@ def handle_session_start(payload: Optional[Dict[str, Any]] = None) -> Dict[str, 
     # agy SessionStart carries the live modelName (agy 1.5.0+); settings.json may name another model
     # when `--model` is used, so the advisory goes by the live model when there is one.
     live = str(p.get("modelName") or "").strip()
+    if live and status != "pinned" and live != model:
+        # The note names the model this session runs on (agy `--model`, e.g. a Claude primary), not settings.json.
+        if is_frontier_tier(live) or is_orchestrator_executor(live):
+            note = f"Primary model is '{live}' (settings.json names '{model or 'none'}')."
+        elif _env_flag("AGY_MITOSIS_ALLOW_NON_PRIMARY"):
+            note = f"Primary model is '{live}' (non-frontier warnings silenced)."
+        else:
+            note = (
+                f"WARNING: the session primary model is '{live}', not a frontier model. "
+                "Ask the user to switch to a supported frontier model (Gemini Argon/Carbon/Neon/Pro/Ultra, Gemini 4 Hydrogen High/XHigh, agy Orchestrator, Claude Opus/Sonnet, xAI Grok, OpenAI GPT/o-series, DeepSeek, Qwen) before orchestrating, "
+                "or set AGY_MITOSIS_ALLOW_NON_PRIMARY=1 to silence this."
+            )
     advised_model = live or (model if status in ("ok", "pinned") else "")
     advice = primary_cost_advice(advised_model) if advised_model else None
     if advice:

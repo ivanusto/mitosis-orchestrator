@@ -705,6 +705,25 @@ class TestPrimaryModelGuard(HookBase):
         calm = eo.handle_session_start(dict(self.payload, modelName="gemini-4-neon-high"))
         self.assertNotIn("primary. In an isolated agy benchmark", json.dumps(calm))
 
+    def test_session_start_note_names_live_model_over_settings(self):
+        # agy 1.5.20 headless `--model claude-opus-5-5-high` while settings.json names Hydrogen.
+        self._settings("Gemini 4 Hydrogen (High)")
+        text = json.dumps(eo.handle_session_start(dict(self.payload, modelName="claude-opus-5-5-high")))
+        self.assertIn("Primary model is 'claude-opus-5-5-high'", text)
+        self.assertNotIn("WARNING", text)
+        # A non-frontier live model is warned about even when settings.json names a frontier one.
+        text = json.dumps(eo.handle_session_start(dict(self.payload, modelName="gemini-3.8-flash-high")))
+        self.assertIn("WARNING: the session primary model is 'gemini-3.8-flash-high'", text)
+        os.environ["AGY_MITOSIS_ALLOW_NON_PRIMARY"] = "1"
+        try:
+            text = json.dumps(eo.handle_session_start(dict(self.payload, modelName="gemini-3.8-flash-high")))
+            self.assertNotIn("WARNING", text)
+        finally:
+            os.environ.pop("AGY_MITOSIS_ALLOW_NON_PRIMARY", None)
+        # The executor of an Orchestrator primary is not warned about.
+        text = json.dumps(eo.handle_session_start(dict(self.payload, modelName="gemini-flash-worker-agy")))
+        self.assertNotIn("WARNING", text)
+
     def test_agy_default_primary_is_hydrogen_high(self):
         self.assertEqual(eo.DEFAULT_PRIMARY_MODEL, "Gemini 4 Hydrogen (High)")
         spec = tomllib.loads((Path(__file__).resolve().parent.parent / "spec" / "models.toml").read_text(encoding="utf-8"))
