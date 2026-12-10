@@ -46,7 +46,7 @@ HEARTBEAT_STALE_DAYS = 14
 PROBE_TIMEOUT = 60
 CODEX_EVENTS = ("pre_tool_use", "post_tool_use", "session_start", "user_prompt_submit", "subagent_stop", "stop")
 # Adding a version here needs a tests/codex_trust_oracle.py run; it is independent of spec/compat.toml.
-CODEX_TRUST_VERIFIED = ("0.166", "0.172")  # major.minor of Codex releases whose hook-trust hashing was checked against source
+CODEX_TRUST_VERIFIED = ("0.166", "0.172", "0.175")  # major.minor of Codex releases whose hook-trust hashing was checked against source
 CODEX_EVENT_LABELS = {"SessionStart": "session_start", "UserPromptSubmit": "user_prompt_submit", "PreToolUse": "pre_tool_use",
                       "PostToolUse": "post_tool_use", "SubagentStop": "subagent_stop", "Stop": "stop"}
 CODEX_MATCHER_EVENTS = ("pre_tool_use", "post_tool_use", "session_start", "subagent_stop")
@@ -648,11 +648,15 @@ def check_builtin_stops(ctx: Ctx, platform: str, data: Dict[str, Any]) -> None:
     if pairs:
         text = ", ".join("%s=%d" % (k, n) for k, n in pairs)
         ctx.add(platform, "heartbeat.builtin", OK,
-                "info: Claude Code built-in agent stops by type: %s; set CLAUDE_MITOSIS_PIN_BUILTINS=1 to pin Explore "
-                "and general-purpose (opt-in, quality impact not measured)" % text)
+                "info: Claude Code built-in agent stops by type: %s; Explore is pinned by default (tiered); "
+                "CLAUDE_MITOSIS_PIN_BUILTINS=1 is the 2.7 behaviour (Explore always haiku, general-purpose pinned), 0 turns it off" % text)
     else:
-        ctx.add(platform, "heartbeat.builtin", OK,
-                "info: no built-in agent stop recorded; CLAUDE_MITOSIS_PIN_BUILTINS=1 is an opt-in to pin Explore and general-purpose")
+        if platform == "claude":
+            ctx.add(platform, "heartbeat.builtin", OK,
+                    "info: no built-in agent stop recorded; Explore is pinned by default (tiered), "
+                    "CLAUDE_MITOSIS_PIN_BUILTINS=1 is the 2.7 behaviour (Explore always haiku, general-purpose pinned), 0 turns it off")
+        else:
+            ctx.add(platform, "heartbeat.builtin", OK, "info: no built-in agent stop recorded")
 
 
 def _class_counts(value: Any) -> List[Tuple[str, int]]:

@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.8.1 - 2026-12-10
+
+Compatibility release: verified on Claude Code 2.1.341, Codex 0.175.0 and agy 1.5.27. No routing or pinning behaviour changes.
+
+**After updating.** On Claude Code, start a new session. On Codex, run `python3 scripts/setup-codex.py` and `codex plugin add mitosis-orchestrator@mitosis-orchestrator`, then accept the hook review in Codex (any plugin file change requires it) and run `python3 scripts/mitosis-doctor.py --platform codex`. On agy, start a new session.
+
+### Fixed
+- Doctor `heartbeat.builtin` text said `CLAUDE_MITOSIS_PIN_BUILTINS=1` is an opt-in to pin Explore. Since 2.8.0 Explore is pinned by default ("tiered"; unset = tiered, `1` = the 2.7 behaviour, `0` = off). The text now says so, and Codex and agy rows no longer mention a Claude-only variable.
+- Circuit breaker: a string tool result (agy 1.5.22+ sends `Command exited with code N.` first, then the output) was searched in full for `exited with code N`, so a successful command whose output quoted those words counted as a failure. When the agy header is there, it alone decides; a result without it (a command still running in the background) neither counts nor clears the streak, as the transcript fallback already did. Other strings are searched in their first 300 characters only, and a negative code such as `-1` counts as a failure. Dict results are handled as before.
+
+### Compatibility
+- Claude Code 2.1.341: two new keys in the Agent PostToolUse `tool_response` (`toolsUsedLine`, `adviceNotes`); the plugin reads neither. `resolvedModel` matched the pin for every sync and background agent.
+- Codex 0.175.0: the CLI upgrade kept the existing hook approval, and `tests/codex_trust_oracle.py` passes, so doctor `CODEX_TRUST_VERIFIED` adds 0.175. A shell `apply_patch` now reaches the hooks as `Bash` and then as `apply_patch` (new keys `parent_tool_use_id`, `tool_target_is_remote`, `workspace_cwd`); the direct-edit budget counts by file path, covers it and does not count it twice.
+- agy 1.5.27: every event carries `rootConversationId` and PostToolUse carries `result` (1.5.22), so the breaker counts a failure at PostToolUse. A PreToolUse `deny` on `send_message` is enforced. Since 1.5.25 a hook that errors or returns an unrecognised decision fails open, and an empty `{}` is not a denial; the plugin already answers `{"decision": "deny"}` and ends every hook command with `exit 0`. The new `update_steps` tool passes through. Hooks still do not run inside child agents.
+- New fixtures under `tests/fixtures/payloads/{claude/2.1.341,codex/0.175.0,agy/1.5.27}`. `sanitize-payloads.py` keeps the new keys (`toolsUsedLine`, `adviceNotes`, `parent_tool_use_id`, `tool_target_is_remote`, `workspace_cwd`, `isAsync`, `canReadOutputFile`, `outputFile`, and `steps`, `status`, `title` of agy `update_steps`).
+
 ## 2.8.0 - 2026-11-30
 
 > Correction (2026-11-30, after the tag): the first 2.8.0 text gave 12.9 million Explore tokens and 11.9 million worker tokens. Those counts summed every transcript line, and Claude Code writes one line per content block with the same usage, so they were about 2.7 times too high. The corrected numbers are below; the decision is unchanged.

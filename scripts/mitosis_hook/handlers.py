@@ -704,6 +704,8 @@ _BREAKER_COMMAND_TOOLS = ("run_command", "Bash", "shell", "exec_command", "local
 _BREAKER_EXIT_RE = re.compile(r"(?:exit status|exited with code)\s+(-?\d+)")
 # The agy transcript header is "Command exited with code N."; "exit status" is not part of it.
 _BREAKER_TRANSCRIPT_EXIT_RE = re.compile(r"Command exited with code (-?\d+)")
+# agy 1.5.22+ PostToolUse `result` for run_command starts with this header; the command output follows it.
+_AGY_RESULT_HEADER_RE = re.compile(r"\s*Command exited with code (-?\d+)")
 # agy writes these for a call that never ran. The first would otherwise let the breaker's own denial feed itself.
 _BREAKER_NEUTRAL_ERRORS = ("permission check failed", "tool call denied by pre-tool hook")
 _BREAKER_STEP_CAP = 64
@@ -796,6 +798,14 @@ def _breaker_signal(tool_name: str, args: Dict[str, Any], payload: Dict[str, Any
     if isinstance(error, str) and error.startswith(_BREAKER_NEUTRAL_ERRORS):
         return "neutral"
     command = str(_get(args, "command", "CommandLine", "commandLine", "cmd", default="") or "") if tool_name in _BREAKER_COMMAND_TOOLS else ""
+    agy_result = payload.get("result")
+    if tool_name in _BREAKER_COMMAND_TOOLS and not error and isinstance(agy_result, str) and _is_agy_payload(payload):
+        # Only the leading header decides; output that quotes "exited with code N" must not. No header
+        # (still running in the background) neither counts nor clears, as in _breaker_scan_agy_transcript.
+        header = _AGY_RESULT_HEADER_RE.match(agy_result)
+        if not header:
+            return "neutral"
+        return _breaker_command_signal(_breaker_read_only(command, payload), int(header.group(1)))
     if not _tool_failed(tool_name, payload):
         if tool_name in _BREAKER_COMMAND_TOOLS:
             return _breaker_command_signal(_breaker_read_only(command, payload), 0)
@@ -808,7 +818,9 @@ def _breaker_signal(tool_name: str, args: Dict[str, Any], payload: Dict[str, Any
     if isinstance(result, dict):
         code = next((result.get(k) for k in ("exitCode", "exit_code", "returncode") if result.get(k) is not None), None)
     if not isinstance(code, int):
-        match = _BREAKER_EXIT_RE.search(json.dumps(error if error else result, default=str))
+        # A string result is "Command exited with code N.\n\n<output>": only the header counts, never the output.
+        haystack = result[:300] if not error and isinstance(result, str) else json.dumps(error if error else result, default=str)
+        match = _BREAKER_EXIT_RE.search(haystack)
         code = int(match.group(1)) if match else None
     return "fail" if code is None or code == 0 else _breaker_command_signal(_breaker_read_only(command, payload), code)
 
@@ -823,9 +835,10 @@ def _breaker_apply(state: Dict[str, Any], signal: str) -> None:
 
 
 def _breaker_track(tool_name: str, args: Dict[str, Any], payload: Dict[str, Any], state: Dict[str, Any]) -> None:
-    """PostToolUse. agy 1.5.0 sends error="" and no result for a command that exits non-zero, and its
+    """PostToolUse. agy 1.5.0 to 1.5.21 sent error="" and no result for a command that exits non-zero, and its
     transcript gets the step only after this hook, so keep whether the command was read-only and read
-    the exit code at the next PreInvocation (_breaker_scan_agy_transcript)."""
+    the exit code at the next PreInvocation (_breaker_scan_agy_transcript). Since 1.5.22 PostToolUse carries
+    `result` ("Command exited with code N." first), which _breaker_signal reads; the transcript stays the fallback."""
     if _breaker_mode(payload) == "off":
         return
     has_result = any(payload.get(k) for k in ("toolResult", "tool_result", "result"))
@@ -994,7 +1007,13 @@ def _tool_failed(tool_name: str, payload: Dict[str, Any]) -> bool:
             if re.search(r"STATUS:\s*(?:FAILED|BLOCKED)\b", res_str):
                 return True
     elif isinstance(tool_result, str):
-        if re.search(r"\bexited with code [1-9]", tool_result):
+        # agy 1.5.22+: "Command exited with code N." comes first and the command output after it, so
+        # when that header is there it alone decides. Other strings: search the first 300 characters.
+        header = _AGY_RESULT_HEADER_RE.match(tool_result)
+        if header:
+            if int(header.group(1)) != 0:
+                return True
+        elif re.search(r"\bexited with code (?:-\d+|[1-9])", tool_result[:300]):
             return True
         if tool_name in ("invoke_subagent", "Task", "Agent", "spawn_agent", "mitosis_invoke_subagent", "mitosis_scout", "mitosis_worker"):
             if re.search(r"STATUS:\s*(?:FAILED|BLOCKED)\b", tool_result):

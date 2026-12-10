@@ -55,12 +55,12 @@ EVENT_TO_MODE = {
 
 ID_KEYS = frozenset((
     "session_id", "conversationId", "turn_id", "thread_id", "thread-id", "tool_use_id", "agent_id", "agentId",
-    "prompt_id", "id", "call_id", "turn-id", "task_name", "harnessSectionHash",
+    "prompt_id", "id", "call_id", "turn-id", "task_name", "harnessSectionHash", "parent_tool_use_id",
 ))
 PATH_KEYS = frozenset((
     "cwd", "workspacePaths", "artifactDirectoryPath", "transcriptPath", "transcript_path", "agent_transcript_path",
     "Path", "path", "file_path", "notebook_path", "TargetFile", "AbsolutePath", "FilePath", "File", "DirectoryPath",
-    "SearchPath", "workdir", "workingDirectory", "CWD", "Cwd",
+    "SearchPath", "workdir", "workingDirectory", "CWD", "Cwd", "workspace_cwd", "outputFile",
 ))
 TRANSCRIPT_KEYS = frozenset(("transcriptPath", "transcript_path", "agent_transcript_path"))
 COMMAND_KEYS = frozenset(("command", "CommandLine", "commandLine", "cmd"))
@@ -68,7 +68,7 @@ TEXT_KEYS = frozenset((
     "lastUserInput", "prompt", "Prompt", "message", "last_assistant_message", "Content", "content", "text", "reason",
     "permissionDecisionReason", "systemMessage", "additionalContext", "toolSummary", "description", "error",
     "tool_response", "output", "stdout", "stderr", "old_string", "new_string", "old_str", "new_str", "pattern", "query",
-    "url", "ephemeralMessage", "stopReason", "input-messages", "input_messages", "last-assistant-message",
+    "url", "ephemeralMessage", "stopReason", "input-messages", "input_messages", "last-assistant-message", "toolsUsedLine", "adviceNotes", "title",
 ))
 # Exit-code header of a failure text: it carries the signal and no content. At most 3 digits.
 EXIT_PREFIX_RE = re.compile(r"^(Exit code \d{1,3}(?!\d)|[Cc]ommand exited with code \d{1,3}(?!\d)\.?|[Pp]rocess exited with code \d{1,3}(?!\d)|exit status \d{1,3}(?!\d))")
@@ -230,6 +230,7 @@ FREE_KEYS = frozenset((
     "message", "timed_out", "task_name", "command", "description", "effort", "model", "subagent_type", "agent_type",
     "fork_turns", "run_in_background", "timeout_ms", "target", "decision", "reason", "level", "source", "name",
     "Model", "Role", "TypeName", "Prompt", "CommandLine", "WaitMsBeforeAsync", "toolSummary", "Path", "Content",
+    "toolsUsedLine", "adviceNotes", "parent_tool_use_id", "tool_target_is_remote", "workspace_cwd", "steps", "title", "isAsync", "canReadOutputFile", "outputFile",
 ))
 FREE_PARENTS = frozenset(("tool_response", "env", "headers"))
 # Kept apart: 'tool_input' and 'args' are free-form only when the tool next to them is not on TOOL_NAMES.

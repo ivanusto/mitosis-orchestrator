@@ -405,5 +405,43 @@ class TestOtherPlatformsUnchanged(unittest.TestCase):
         self.assertEqual(eo.load_state(p).get("consecutive_failures", 0), 0)
 
 
+class TestAgyStringResultHeader(Base):
+    """agy 1.5.22+ sends PostToolUse result as "Command exited with code N.\n\n<output>": only the header counts."""
+
+    def payload(self, result):
+        call = {"args": {"CommandLine": "make build"}, "name": "run_command"}
+        return self.base(error="", result=result, toolCall=call)  # real agy payloads carry no tool_name
+
+    def signal(self, result):
+        p = self.payload(result)
+        return eo.handlers._breaker_signal("run_command", p["toolCall"]["args"], p)
+
+    def test_code_3_header_fails(self):
+        result = "Command exited with code 3.\n\nNo output from the command."
+        self.assertTrue(eo.handlers._tool_failed("run_command", self.payload(result)))
+        self.assertEqual(self.signal(result), "fail")
+
+    def test_code_0_header_quoting_exit_code_later_is_not_failed(self):
+        result = "Command exited with code 0.\n\n" + ("filler line\n" * 40) + "log: process exited with code 2"
+        self.assertGreater(result.index("exited with code 2"), 300)
+        self.assertFalse(eo.handlers._tool_failed("run_command", self.payload(result)))
+        self.assertEqual(self.signal(result), "ok")
+
+    def test_negative_code_fails(self):
+        result = "Command exited with code -1.\n\nNo output from the command."
+        self.assertTrue(eo.handlers._tool_failed("run_command", self.payload(result)))
+        self.assertEqual(self.signal(result), "fail")
+
+    def test_code_0_header_quoting_exit_code_early_is_not_failed(self):
+        # The header alone decides, even when short output quotes another exit code within 300 characters.
+        result = "Command exited with code 0.\n\nchild process exited with code 2"
+        self.assertFalse(eo.handlers._tool_failed("run_command", self.payload(result)))
+        self.assertEqual(self.signal(result), "ok")
+
+    def test_result_without_header_is_neutral(self):
+        # A command still running in the background has no exit header: it neither counts nor clears.
+        self.assertEqual(self.signal("Command is still running in the background."), "neutral")
+
+
 if __name__ == "__main__":
     unittest.main()

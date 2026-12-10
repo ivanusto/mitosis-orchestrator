@@ -162,13 +162,13 @@ Mitosis Orchestrator 在三大平台都支援尖端推理模型擔任主核，�
 
 | 平台 | 已驗證版本 | 驗證日期 | 方式 |
 | --- | --- | --- | --- |
-| Claude Code | 2.1.332 | 2026-11-30 | 以 opus 為主核，做 headless 實跑（內建 Explore 查詢釘定 haiku，另有 flash-lite-scout）與互動式背景代理實跑（網路研究型 Explore 釘定 sonnet，另有 flash-worker） |
-| Codex CLI | 0.172.0 | 2026-11-30 | 以隔離的 CODEX_HOME 載入分支版外掛，gpt-6.2-sol 為主核，派出一個 explorer 與一個 worker |
-| agy | 1.5.20 | 2026-11-30 | 以 gemini-4-hydrogen-high 與 claude-opus-5-5-high 為主核做 headless /orchestrate 實跑 |
+| Claude Code | 2.1.341 | 2026-12-10 | 以 opus 為主核，做 headless 實跑（內建 Explore 查詢釘定 haiku，另有 flash-lite-scout）與互動式背景代理實跑（flash-worker 與網路研究型 Explore，皆釘定 sonnet） |
+| Codex CLI | 0.175.0 | 2026-12-10 | 使用正式安裝的外掛（CLI 由 0.172.0 升級，未重新審查 hook），gpt-6.2-sol 為主核，派出一個 explorer 與一個 worker；worker 透過 shell 執行 apply_patch |
+| agy | 1.5.27 | 2026-12-10 | 在隔離的 HOME 中以 gemini-4-hydrogen-high 為主核做 headless /orchestrate 實跑：一次失敗的指令、一個偵察子代理、對它的唯讀追問與改檔追問，以及一個執行子代理 |
 
-- Claude Code：payload 欄位與 2.1.322 相比沒有變動。Agent 的 PostToolUse 在同步與背景（`async_launched`）結果中都帶有 `tool_response.resolvedModel`。Stop 與 SubagentStop 帶有 `background_tasks`（id 等於 Agent 的 agentId，狀態為 `running`；Monitor 腳本自 2.1.329 起類型為 `monitor`）。自 2.1.323 起，子代理壓縮對話後會送出帶有 `agent_id` 與 `agent_type` 的 SessionStart。內建的 `fork`、`web-fetch` 與萬用的 `claude` 類型都不釘定；`web-fetch` 本來就跑在 haiku。
-- Codex CLI：payload 欄位與 0.169.1 相比沒有變動。explorer 實際跑 `gpt-6-luna`、worker 實際跑 `gpt-6.1-terra`（pin_verified），兩份報告都通過。0.172 的 hook 信任雜湊與 mitosis-doctor 的算法一致（`tests/codex_trust_oracle.py`，全數 PASS），因此 doctor 現在把 0.172 視為已驗證。全新的 CODEX_HOME 在 TUI 接受審查前會拒絕外掛 hook（`codex exec` 輸出完全沒有 `hook:` 行）。GPT-6.2 只有 Astra（`gpt-6.2-astra`）與 Sol（`gpt-6.2-sol`），兩者都視為尖端主核，預設主核為 `gpt-6.2-sol`。6.2 沒有 Terra 與 Luna，執行子代理維持 `gpt-6.1-terra`、偵察子代理維持 `gpt-6-luna`。6.2 的 API 拒絕推理等級 `none`；本外掛只釘定 `low` 與 `medium`。子代理 rollout 的第一個 `turn_context` 記錄主核模型、最後一個記錄釘定模型，釘定驗證讀的是最後一個。
-- agy：`agy models` 現在另外列出 Claude Opus 5.5 與 Sonnet 5.5（low、medium、high）以及 gpt-oss-120b。Claude 模型在 agy 上視為尖端主核；gpt-oss-120b 會警告。`--model` 與 settings.json 不同時，SessionStart 現在採用當下的 `modelName`。payload 欄位與 1.5.12 相比沒有變動。Gemini 4 Neon、Hydrogen、Carbon 與 Orchestrator 模型（Neon、Carbon、Argon）的處理與先前相同；Orchestrator 把執行交給 `gemini-flash-worker-agy`，Planner 與 Executor 模型和推理等級相同時以單代理執行（1.5.17）。`flash` 與 `flash_lite` 層級由伺服器端解析，看不到實際模型。1.5.20 上偵察子代理自報的工具為 `read_file`、`manage_task`（1.1.13 起內建，只能列出或終止該代理自己的背景工作）與 `send_message`，因此偵察子代理只讀指名路徑，需要搜尋時回報 BLOCKED。執行子代理的工具為 `run_command`、`manage_task`、`read_file`、`write_file`、`edit_file`、`search_web`、`send_message`。print 模式下，子代理寫入實際路徑不在 `/tmp` 下的檔案，即使有 `--mode accept-edits` 也會被軟拒絕，且不理會 hook 的 `permissionOverrides`。
+- Claude Code：與 2.1.332 相比，payload 欄位只在 Agent 的 PostToolUse `tool_response` 多了 `toolsUsedLine`（字串）與 `adviceNotes`（清單）兩個欄位，本外掛都不讀取。同步與背景代理的 `resolvedModel` 全部與釘定相符；Stop 與 SubagentStop 的 `background_tasks` 項目帶有 `agent_type` 與 `description`。2.1.335 新增 `Interrupt` hook 事件，本外掛沒有註冊。在 headless 的 `acceptEdits` 模式下，主核的 `python3 ...` Bash 呼叫會被 Claude Code 自己保留待核准（本外掛不表態），腳本化實跑要加 `Bash(python3 *)` 這類允許規則；自 2.1.340 起 `mv` 也需要。
+- Codex CLI：CLI 由 0.172.0 升級到 0.175.0 後沿用原本的 hook 核准：所有 hook 都執行（`Completed`），不需重新審查；`tests/codex_trust_oracle.py` 在 0.175 全數通過，因此 doctor 把 0.175 視為已驗證。explorer 實際跑 `gpt-6-luna`、worker 實際跑 `gpt-6.1-terra`（pin_verified），兩份報告都通過。自 0.175 起，透過 shell 執行的 `apply_patch` 會觸發兩次 hook：一次是 `Bash`，一次是 `apply_patch`，後者多了 `parent_tool_use_id`、`tool_target_is_remote` 與 `workspace_cwd` 三個欄位。直接改檔預算以檔案路徑計數且不計 `Bash`，因此不會重複計算，主核透過 shell 改檔現在也會納入預算。所有釘定模型仍是 `multi_agent_version` v2，V3 的工具（`stop_agent`、worker 以 `send_message` 回報）沒有用到。0.175 廢止 `-c`／`--config`，本外掛沒有使用。GPT-6.2 只有 Astra（`gpt-6.2-astra`）與 Sol（`gpt-6.2-sol`）；執行子代理維持 `gpt-6.1-terra`、偵察子代理維持 `gpt-6-luna`。6.2 的 API 拒絕推理等級 `none`；本外掛只釘定 `low` 與 `medium`。子代理 rollout 的第一個 `turn_context` 記錄主核模型、最後一個記錄釘定模型，釘定驗證讀的是最後一個。
+- agy：現在每個事件都帶 `rootConversationId`，PostToolUse 帶 `result`（1.5.22），例如失敗指令為 `Command exited with code 3.`，因此斷路器在 PostToolUse 當下就計入失敗，不必等逐字稿寫入。子代理內仍不執行 hook，無法驗證子代理實際使用的模型。PreToolUse 對 `send_message` 回傳 `deny` 在 headless 模式確實生效（`tool call denied by pre-tool hook`）：對偵察子代理送出改檔追問會被擋下，唯讀追問則放行。自 1.5.25 起，使用者或工作區的 PreToolUse hook 執行失敗或回傳無法辨識的決定時會放行，閘門必須以 exit 0 輸出 `{"decision": "deny"}`；本外掛原本就這樣回應，且每個 hook 指令都以 `exit 0` 結尾，空的 `{}` 不再被視為拒絕。1.5.27 也開始對沒有靜態權限資源的工具執行 `deny`，較早版本可能會放行。新的 `update_steps` 工具直接放行。`flash` 與 `flash_lite` 層級由伺服器端解析，看不到實際模型。print 模式下，子代理寫入實際路徑不在 `/tmp` 下的檔案，即使有 `--mode accept-edits` 也會被軟拒絕；headless 實跑需要 `command(python3)` 這類權限規則。
 <!-- END GENERATED: compat -->
 
 ### 平台一：Google Antigravity (`agy` 1.4 以上)
@@ -176,7 +176,7 @@ Mitosis Orchestrator 在三大平台都支援尖端推理模型擔任主核，�
 ```bash
 git clone https://github.com/ivanusto/mitosis-orchestrator.git ~/mitosis-orchestrator
 agy plugin install ~/mitosis-orchestrator
-agy plugin list            # mitosis-orchestrator (enabled, 2.8.0)
+agy plugin list            # mitosis-orchestrator (enabled, 2.8.1)
 ```
 
 也可以直接 clone 到全域外掛目錄，`agy` 會自動載入該目錄下的每個外掛：
