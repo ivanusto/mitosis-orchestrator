@@ -51,7 +51,8 @@ class HeartbeatBase(unittest.TestCase):
         os.environ["MITOSIS_HEARTBEAT_DIR"] = str(self.dir)
         hb._PENDING.clear()
         hb._EVENTS_PENDING[0] = 0
-        self.path = self.dir / "heartbeat-claude.json"
+        self.path = self.dir / "heartbeat-claude.v2.json"
+        self.legacy = self.dir / "heartbeat-claude.json"
 
     def tearDown(self):
         os.environ.clear()
@@ -97,9 +98,7 @@ class TestBuckets(HeartbeatBase):
                 "unhandled_spawn_tools": {"foo": 2}, "tool_failures": {}, "stdin_replacement_chars": 3,
                 "pin": {"verified": 4, "mismatch": 1, "unknown": 0}, "report": {"ok": 5, "bad": 6},
                 "report_bad_worker": {"too_long": 6}, "last_error": None}
-        self.path.write_text(json.dumps(flat), encoding="utf-8")
-        old = time.time() - 3600
-        os.utime(str(self.path), (old, old))
+        self.legacy.write_text(json.dumps(flat), encoding="utf-8")
         self.write_as("2.9.0")
         data = self.read()
         legacy = data["buckets"]["pre-2.9"]

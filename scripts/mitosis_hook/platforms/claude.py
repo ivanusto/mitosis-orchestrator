@@ -569,6 +569,33 @@ def _handle_claude_subagent_stop(payload: Dict[str, Any]) -> Dict[str, Any]:
     return result
 
 
+def claude_handback_pre_tool_use(payload: Dict[str, Any], args: Dict[str, Any]) -> Decision:
+    """Auto mode: a plugin subagent hands its report back through SubagentHandback, and SubagentStop
+    can no longer block it. Deny one malformed handback per subagent so it resends a valid report.
+
+    Shares `report_nagged` with SubagentStop, so a subagent is asked to rewrite at most once.
+    """
+    if not is_claude_code_payload(payload) or _get_env("CLAUDE_MITOSIS_ENFORCE_REPORT", default="1") == "0":
+        return _no_opinion(payload)
+    agent_id = str(payload.get("agent_id") or "").strip().lower()
+    agent_type = str(payload.get("agent_type") or "").strip()
+    report = args.get("message") if isinstance(args, dict) else None
+    if not agent_id or not _is_plugin_agent_type(agent_type) or not isinstance(report, str) or not report.strip():
+        return _no_opinion(payload)
+    state = load_state(payload)
+    record = state.get("subagents", {}).get(agent_id) if isinstance(state.get("subagents"), dict) else None
+    scout = _bare_agent_type(agent_type) == SCOUT_TYPE or (isinstance(record, dict) and _record_tier(record) == "flash_lite")
+    found = _report_problem(report, require_log_uri=not scout, scout=scout)
+    nagged = state.setdefault("report_nagged", [])
+    if found is None or agent_id in nagged:
+        return _no_opinion(payload)
+    nagged.append(agent_id)
+    save_state(payload, state)
+    # Counted like a blocked stop: the resent report is counted again when the subagent stops.
+    heartbeat.note(report=False, report_problem=found[0], report_scout=scout)
+    return _deny(report_block_reason(found[1], scout), payload)
+
+
 def _note_builtin_stop(agent_type: str) -> None:
     """Heartbeat counter of built-in agent stops. Only an allowlisted name is ever stored, never text."""
     try:

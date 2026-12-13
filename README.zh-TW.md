@@ -176,7 +176,7 @@ Mitosis Orchestrator 在三大平台都支援尖端推理模型擔任主核，�
 ```bash
 git clone https://github.com/ivanusto/mitosis-orchestrator.git ~/mitosis-orchestrator
 agy plugin install ~/mitosis-orchestrator
-agy plugin list            # mitosis-orchestrator (enabled, 2.9.0)
+agy plugin list            # mitosis-orchestrator (enabled, 2.9.1)
 ```
 
 也可以直接 clone 到全域外掛目錄，`agy` 會自動載入該目錄下的每個外掛：
@@ -275,6 +275,7 @@ Codex 0.163（multi-agent v2）在 hook payload 裡把代理工具命名為 `col
 | `PreToolUse` · **快捷修改預算 (Fast-Path Budget)** | 限制主代理單回合直接修改工作區檔案上限 `3` 個（`*_MITOSIS_MAX_DIRECT_EDITS` 可調），並標記主代理在同回合直接修改檔案後執行測試框架。模式由 `*_MITOSIS_FASTPATH_MODE` 決定：`advise`（預設）不阻擋，每種情況每回合只附一則簡短建議；`enforce` 恢復與舊版相同的拒絕；`off` 停用預算。agy 自此版本起以使用者回合為單位計算（`invocationNum` 回到 0 時重置）。測試框架偵測會忽略引號內文字、heredoc 內容，以及 `grep`、`git`、`cat` 等命令。 |
 | `PreToolUse` · **兩次失敗熔斷器 (Circuit Breaker)** | 同一個使用者回合內連續 `2` 個指令失敗後，由 `*_MITOSIS_CIRCUIT_BREAKER_MODE` 決定：`advise`（預設）在 agy 加一則提醒、不阻擋；`enforce` 拒絕 `run_command`、`Bash` 與子代理派工直到下一回合；`off` 停用。agy 的 PostToolUse 不帶退出碼，所以在下一次模型呼叫時從逐字稿讀取。唯讀指令 exit 0 或 1（例如 `grep` 沒有命中）不計入也不清除連續次數，單獨一句 `test`、`[ ]`、`command -v` 或 `which` 這類提問也一樣。在 agy 上，子代理呼叫同樣不計入也不清除，因為 agy 只回報派工已被接受。agy 子代理內不執行 hook，所以 worker 自己的測試循環不計入。**Claude Code 與 Codex 從未計入真實失敗**，因為它們的 payload 沒有計數器讀取的欄位，熔斷器在這兩個平台沒有作用。 |
 | `PreToolUse` · **工作區範圍守衛 (Workspace Guard)** | 選用（`*_MITOSIS_AUTO_ALLOW=1`）：工作區內的檔案讀寫與安全命令自動放行（僅限 Claude Code 與 agy；Codex 會拒絕沒有 `updatedInput` 的放行，因此在 Codex 上守衛只會拒絕）；跨出工作區、提權或危險指令轉為詢問（`ask`；Codex 沒有 `ask`，改為 `deny`）。未啟用時不表態：Claude Code 端回傳 `{}`，沿用使用者原本的權限規則與提示（1.5.0 以前回傳 `allow`，會略過權限提示）。 |
+| `PreToolUse` · `SubagentHandback`（Claude Code auto mode） | auto mode 下 `flash-lite-scout` / `flash-worker` 透過 `SubagentHandback` 交回報告，`SubagentStop` 擋不了這條路徑。不符四標頭格式的報告會以相同理由被拒絕一次，子代理再重交。每個子代理一次的上限與 `SubagentStop` 共用；`CLAUDE_MITOSIS_ENFORCE_REPORT=0` 兩者一併關閉（2.9.1）。 |
 | `PostToolUse` · `PostToolUseFailure`（Claude Code） | 配對新建子代理中繼資料，並更新連續失敗計數。擷取 `SubagentHandback` 回報（auto mode）。失敗的 Bash 以 `PostToolUseFailure` 送達，只計數、僅供觀察。 |
 | `SubagentStop` / `Stop` | 回合閒置且仍有存活的分支工作樹時，提醒主代理先合併或捨棄變更並清理。Claude Code 與 Codex（僅限已綁定的子代理，Codex 以 `CODEX_MITOSIS_ENFORCE_REPORT=0` 關閉）的 `SubagentStop` 另會檢查 `flash-lite-scout` / `flash-worker` 是否以四標頭回報結尾，不符時每個子代理退回一次要求重寫（`CLAUDE_MITOSIS_ENFORCE_REPORT=0` 關閉）。 |
 
@@ -466,7 +467,7 @@ v9（80 個提示詞，於 commit 4ec78be 封存）每個版本以獨立程序�
 
 **釘定驗證。** Claude Code 在 `SubagentStop` 比對釘定的模型與子代理 transcript，並在主核的 `Stop` 警告一次（`SubagentStop` 上的 `systemMessage` 不會顯示）。Codex 比對子代理 rollout 最後一個 `turn_context`，只記錄狀態。agy 無法驗證。`CLAUDE_MITOSIS_VERIFY_PIN=0` 與 `CODEX_MITOSIS_VERIFY_PIN=0` 可關閉。
 
-**Heartbeat。** 每次 hook 執行都會更新使用者快取目錄下的 `heartbeat-<platform>.json`：只有計數器與工具名稱，沒有提示詞、路徑或訊息。2.5.0 起另有 `report_bad_scout` 與 `report_bad_worker`：依原因類別（固定的類別名稱清單，絕不含回報內容）、按每次停止計數的被拒子代理回報。`MITOSIS_HEARTBEAT=0` 關閉，`MITOSIS_HEARTBEAT_DIR` 改位置。
+**Heartbeat。** 每次 hook 執行都會更新使用者快取目錄下的 `heartbeat-<platform>.v2.json`（2.9.1 之前為 `heartbeat-<platform>.json`）：只有計數器與工具名稱，沒有提示詞、路徑或訊息。2.5.0 起另有 `report_bad_scout` 與 `report_bad_worker`：依原因類別（固定的類別名稱清單，絕不含回報內容）、按每次停止計數的被拒子代理回報。`MITOSIS_HEARTBEAT=0` 關閉，`MITOSIS_HEARTBEAT_DIR` 改位置。更新前開啟的工作階段仍跑舊版 hook，會用舊格式改寫舊檔，所以 2.9.1 只匯入舊檔一次、之後不再寫入；舊版 hook 仍在執行時，doctor 的 `heartbeat.legacy` 會提出警告。
 
 **成本報表。** `--fleet`（可搭配 `--since`、`--until`、`--entrypoint`）回報委派率、每個子代理實際使用的模型與未釘定支出。專案目錄編碼錯誤已修正：任何含底線的工作目錄在預設模式下都會失敗，`smoke-claude.py` 也一樣。
 
@@ -549,7 +550,7 @@ v9（80 個提示詞，於 commit 4ec78be 封存）每個版本以獨立程序�
 | `*_MITOSIS_ALLOW_DIRECT_FASTPATH` | `0` | 設為 `1` 時停用快捷修改預算（等同 `*_MITOSIS_FASTPATH_MODE=off`，且不追蹤）。 |
 | `CLAUDE_MITOSIS_VERIFY_PIN` · `CODEX_MITOSIS_VERIFY_PIN` | `1` | 設為 `0` 時，不再比對釘定的模型與子代理實際執行的模型。 |
 | `MITOSIS_CAPTURE_PAYLOADS` | 未設定 | 錄製原始 hook payload 的絕對路徑目錄，用來建立測試 fixture。**檔案內含你的提示詞與路徑**，詳見 `SECURITY.md`。 |
-| `MITOSIS_HEARTBEAT` | `1` | 設為 `0` 時不再寫入 `heartbeat-<platform>.json`。 |
+| `MITOSIS_HEARTBEAT` | `1` | 設為 `0` 時不再寫入 `heartbeat-<platform>.v2.json`。 |
 | `MITOSIS_HEARTBEAT_DIR` | 使用者快取目錄 | heartbeat 檔案的目錄。 |
 | `*_MITOSIS_CIRCUIT_BREAKER` | `1` | 設為 `0` 時停用熔斷機制，優先於模式設定。 |
 | `*_MITOSIS_CIRCUIT_BREAKER_MODE` | `advise` | `advise`、`enforce`（同一回合連續失敗 2 次後拒絕）或 `off`。 |

@@ -67,6 +67,7 @@ from .platforms.agy import (
     _handle_run_workflow,
 )
 from .platforms.claude import (
+    claude_handback_pre_tool_use,
     _claude_agent_ids_from_response,
     _claude_register_agent,
     _is_plugin_agent_type,
@@ -580,6 +581,8 @@ def handle_pre_tool_use(payload: Dict[str, Any]) -> Dict[str, Any]:
     _track_live_model_locked(payload)
     _record_subagent_hook_model(payload)
     release_state_locks_if_outermost()
+    if tool_name == "SubagentHandback":
+        return claude_handback_pre_tool_use(payload, args)
     state = _peek_state(payload)
 
     # Circuit breaker, enforce mode only: block retry loops on commands and subagents.

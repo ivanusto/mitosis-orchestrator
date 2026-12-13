@@ -58,12 +58,12 @@ class Base(unittest.TestCase):
                               env=self.env(**env), timeout=60)
 
     def read(self, platform="claude"):
-        data = json.loads((self.dir / ("heartbeat-%s.json" % platform)).read_text(encoding="utf-8"))
+        data = json.loads((self.dir / ("heartbeat-%s.v2.json" % platform)).read_text(encoding="utf-8"))
         # 2.9 layout: counters live in per-version buckets; flatten the current one for the older assertions
         return dict(data, **data["buckets"][data["version"] or "unknown"])
 
     def expire(self, platform="claude"):
-        p = self.dir / ("heartbeat-%s.json" % platform)
+        p = self.dir / ("heartbeat-%s.v2.json" % platform)
         old = time.time() - 3600
         os.utime(str(p), (old, old))
 
@@ -77,9 +77,9 @@ class TestEntrypoint(Base):
         self.assertEqual(data["last_event"], "pre-tool-use")
         self.assertEqual(data["events"], 1)
         self.assertEqual(data["plugin_version"], json.loads((ROOT / "plugin.json").read_text())["version"])
-        self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["heartbeat-claude.json"])  # no temp left
+        self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["heartbeat-claude.v2.json"])  # no temp left
         if os.name != "nt":
-            self.assertEqual(stat.S_IMODE((self.dir / "heartbeat-claude.json").stat().st_mode), 0o600)
+            self.assertEqual(stat.S_IMODE((self.dir / "heartbeat-claude.v2.json").stat().st_mode), 0o600)
 
     def test_disabled_flag_writes_nothing(self):
         r = self.run_main(json.dumps(CLAUDE_BASH).encode(), MITOSIS_HEARTBEAT="0")
@@ -117,7 +117,7 @@ class TestEntrypoint(Base):
         err = self.read("agy")["last_error"]
         self.assertEqual(err["class"], "StdinParseError")
         self.assertEqual(err["event"], "pre-tool-use")
-        self.assertNotIn(MARKER, (self.dir / "heartbeat-agy.json").read_text())
+        self.assertNotIn(MARKER, (self.dir / "heartbeat-agy.v2.json").read_text())
 
     def test_agy_pre_tool_use_stdout_unchanged_by_heartbeat(self):
         payload = {"toolCall": {"name": "run_command", "args": {"CommandLine": "ls"}}, "conversationId": "hb-agy",
@@ -127,7 +127,7 @@ class TestEntrypoint(Base):
         on = self.run_main(data)
         off = self.run_main(data, MITOSIS_HEARTBEAT="0")
         self.assertEqual(on.stdout, off.stdout)
-        self.assertTrue((self.dir / "heartbeat-agy.json").exists())
+        self.assertTrue((self.dir / "heartbeat-agy.v2.json").exists())
 
 
 class TestPrivacyAndErrors(Base):
@@ -155,7 +155,7 @@ class TestPrivacyAndErrors(Base):
         finally:
             sys.stdin = stdin
             eo.HANDLERS["pre-tool-use"] = original
-        text = (self.dir / "heartbeat-claude.json").read_text()
+        text = (self.dir / "heartbeat-claude.v2.json").read_text()
         self.assertNotIn(MARKER, text)
         self.assertNotIn("secret", text)
         err = json.loads(text)["last_error"]
@@ -168,12 +168,12 @@ class TestPrivacyAndErrors(Base):
         payload = dict(CLAUDE_BASH, tool_input={"command": ["not", "a", "string", MARKER]})
         r = self.run_main(json.dumps(payload).encode())
         self.assertEqual(r.returncode, 0)
-        text = (self.dir / "heartbeat-claude.json").read_text()
+        text = (self.dir / "heartbeat-claude.v2.json").read_text()
         self.assertNotIn(MARKER, text)
 
     def test_corrupt_existing_file_recovered(self):
         self.dir.mkdir(parents=True)
-        (self.dir / "heartbeat-claude.json").write_text("{corrupt" + MARKER)
+        (self.dir / "heartbeat-claude.v2.json").write_text("{corrupt" + MARKER)
         self.expire()  # a fresh corrupt file is healed at the next un-throttled write
         hb.record_event(CLAUDE_BASH, "pre-tool-use")
         data = self.read("claude")
@@ -289,7 +289,7 @@ class TestFailureObserver(Base):
         self.assertEqual(s["tool_failures"], {"Bash": 2})
         hb.record_event(p, "post-tool-use-failure")
         self.assertEqual(self.read()["tool_failures"], {"Bash": 2})
-        self.assertNotIn(MARKER, (self.dir / "heartbeat-claude.json").read_text())
+        self.assertNotIn(MARKER, (self.dir / "heartbeat-claude.v2.json").read_text())
 
     def test_subagent_failure_counts_in_heartbeat_only(self):
         p = dict(self.base, hook_event_name="PostToolUseFailure", tool_name="Bash", tool_input={}, agent_id="abc123")

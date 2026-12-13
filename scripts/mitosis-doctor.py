@@ -619,8 +619,28 @@ def cumulative_view(buckets: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
     return out
 
 
+def heartbeat_file(ctx: Ctx, platform: str) -> Path:
+    """2.9.1+ hooks write heartbeat-<platform>.v2.json; older ones heartbeat-<platform>.json."""
+    v2 = ctx.heartbeat_dir() / ("heartbeat-%s.v2.json" % platform)
+    return v2 if v2.exists() else ctx.heartbeat_dir() / ("heartbeat-%s.json" % platform)
+
+
+def check_legacy_writer(ctx: Ctx, platform: str, imported: Any, now: float) -> None:
+    """A hook older than 2.9.1 wrote the old file after the .v2 file took over: a session still runs old hooks."""
+    old, err = load_json(ctx.heartbeat_dir() / ("heartbeat-%s.json" % platform))
+    last = old.get("last_event_at") if err is None and isinstance(old, dict) else None
+    if (isinstance(last, (int, float)) and isinstance(imported, (int, float)) and last > imported
+            and now - last < HEARTBEAT_STALE_DAYS * 86400):
+        seen = old.get("plugin_version") or old.get("version")
+        ctx.add(platform, "heartbeat.legacy", WARN,
+                "plugin %s hooks still ran %s ago (they write heartbeat-%s.json, not counted here): restart sessions started before the update"
+                % (safe(seen if isinstance(seen, str) else "?"), age_text(now - last), platform))
+    else:
+        ctx.add(platform, "heartbeat.legacy", OK, "no older plugin version has run hooks since this heartbeat file was created")
+
+
 def check_heartbeat(ctx: Ctx, platform: str, installed: Optional[str]) -> None:
-    path = ctx.heartbeat_dir() / ("heartbeat-%s.json" % platform)
+    path = heartbeat_file(ctx, platform)
     data, err = load_json(path)
     if err == "missing":
         ctx.add(platform, "heartbeat", UNKNOWN, "no heartbeat file at %s: no hook has fired since install" % path)
@@ -685,6 +705,8 @@ def check_heartbeat(ctx: Ctx, platform: str, installed: Optional[str]) -> None:
         ctx.add(platform, "heartbeat.age", OK, "last hook event %s ago" % age_text(now - last))
     check_report_rejections(ctx, platform, data)
     check_builtin_stops(ctx, platform, data)
+    if path.name.endswith(".v2.json"):
+        check_legacy_writer(ctx, platform, data_all.get("legacy_imported_at"), now)
     ctx.add(platform, "heartbeat.cumulative", OK,
             "info: counters for %s: %d events, %d report ok / %d bad; all %d bucket(s) (%s): %d events, %d report ok / %d bad, %d pin mismatch(es)%s"
             % (label, _num(main.get("events")), _num(dig(main, "report", "ok")), _num(dig(main, "report", "bad")),
@@ -991,7 +1013,7 @@ def check_codex_trust(ctx: Ctx, cfg: Any, err: Optional[str], xdir: Path, versio
 
 def stale_hint(ctx: Ctx, version_dir: Optional[Path]) -> str:
     """A hook ran after the newest bundle file changed: then Codex accepted these files and this check is stale."""
-    data, err = load_json(ctx.heartbeat_dir() / "heartbeat-codex.json")
+    data, err = load_json(heartbeat_file(ctx, "codex"))
     last = data.get("last_event_at") if err is None and isinstance(data, dict) else None
     seen = data.get("plugin_version") if err is None and isinstance(data, dict) else None
     if version_dir is None or not isinstance(last, (int, float)) or seen != version_dir.name:

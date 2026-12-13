@@ -259,7 +259,7 @@ class HeartbeatTest(Base):
                                "other-plugin:" + SECRET, SCOUT_T, "")):
             self.stop(("%02x" % (i + 16)) * 8, t, SECRET)
             eo.heartbeat.record_event(dict(self.base, hook_event_name="SubagentStop"), "subagent-stop")
-        path = Path(self.tmp.name) / "hb" / "heartbeat-claude.json"
+        path = Path(self.tmp.name) / "hb" / "heartbeat-claude.v2.json"
         raw = path.read_text(encoding="utf-8")
         data = json.loads(raw)
         data = dict(data, **data["buckets"][data["version"]])  # 2.9 layout: counters live in per-version buckets

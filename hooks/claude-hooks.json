@@ -23,7 +23,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Agent|Task|Bash|Read|NotebookRead|Write|Edit|NotebookEdit|SendMessage",
+        "matcher": "Agent|Task|Bash|Read|NotebookRead|Write|Edit|NotebookEdit|SendMessage|SubagentHandback",
         "hooks": [
           {
             "type": "command",

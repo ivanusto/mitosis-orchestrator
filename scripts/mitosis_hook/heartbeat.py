@@ -1,7 +1,11 @@
 """Persistent per-platform "wire heartbeat": what the hooks really saw on the wire.
 
-One small JSON file per platform, `<dir>/heartbeat-<platform>.json` (counters in per-plugin-version buckets), so a doctor can tell a
+One small JSON file per platform, `<dir>/heartbeat-<platform>.v2.json` (counters in per-plugin-version buckets), so a doctor can tell a
 silently dead platform (unhandled tool names, unreadable stdin, hook errors) from a healthy one.
+
+Plugin versions before 2.9.1 write `heartbeat-<platform>.json`. A session started before an update keeps
+running the old hooks, and an old writer rewrites that file in its own format, so 2.9.1 never writes it:
+the first write of the .v2 file imports it once (a flat file becomes the "pre-2.9" bucket).
 
 Privacy: only counters, tool names (sanitised, capped) and exception CLASS names are stored.
 Never a prompt, path, message, exception text, command or tool input.
@@ -122,6 +126,15 @@ def _plugin_version() -> Optional[str]:
     return _VERSION[0]
 
 
+def heartbeat_path(platform: str) -> Path:
+    return heartbeat_dir() / ("heartbeat-%s.v2.json" % platform)
+
+
+def legacy_heartbeat_path(platform: str) -> Path:
+    """Written by plugin versions before 2.9.1; read once, never written."""
+    return heartbeat_dir() / ("heartbeat-%s.json" % platform)
+
+
 def _read_existing(path: Path) -> Dict[str, Any]:
     try:
         with open(str(path), encoding="utf-8") as fh:
@@ -227,7 +240,8 @@ def record_event(payload: Any, mode: str, *, error_class: Optional[str] = None,
             note(unhandled=unhandled)
         _EVENTS_PENDING[0] += 1
         informative = bool(error_class or replacement_chars or _PENDING)
-        path = heartbeat_dir() / ("heartbeat-%s.json" % platform_of(payload))
+        platform = platform_of(payload)
+        path = heartbeat_path(platform)
         now = time.time()
         if not informative:
             try:
@@ -236,6 +250,11 @@ def record_event(payload: Any, mode: str, *, error_class: Optional[str] = None,
             except OSError:
                 pass  # no file yet: write it
         old = _read_existing(path)
+        imported = old.get("legacy_imported_at") if isinstance(old.get("legacy_imported_at"), int) else None
+        if not old and not os.path.exists(str(path)):
+            # First write: carry the older versions' counters over once.
+            old = _read_existing(legacy_heartbeat_path(platform))
+            imported = int(now)
         pending = dict(_PENDING)
         events = _EVENTS_PENDING[0]
         version = _plugin_version()
@@ -255,6 +274,7 @@ def record_event(payload: Any, mode: str, *, error_class: Optional[str] = None,
             "last_event_at": int(now),
             "buckets": _cap_buckets(buckets, name),
             "last_error": old.get("last_error") if isinstance(old.get("last_error"), dict) else None,
+            "legacy_imported_at": imported,
         }
         if error_class:
             cls = error_class if _CLASS_RE.match(error_class) else "Exception"

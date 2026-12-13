@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.9.1 - 2026-12-13
+
+Report checks now cover auto mode, and the heartbeat survives sessions that still run older hooks. Verified on Claude Code 2.1.346.
+
+**After updating.** On Claude Code, start a new session, and restart any session opened before the update: until then it runs the old hooks (doctor row `heartbeat.legacy` says so). On Codex, run `codex plugin add mitosis-orchestrator@mitosis-orchestrator`, accept the hook review in Codex and run `python3 scripts/mitosis-doctor.py --platform codex`. On agy, start a new session.
+
+### Fixed
+- Claude Code auto mode: subagent reports were never checked. Auto mode delivers a report through `SubagentHandback`, and `SubagentStop` cannot block a handed-back report, so the four-header contract and the length limit went unenforced for every auto mode subagent. A replay of this machine's transcripts from 11/04 to 12/10 found 92 of 134 worker reports handed back this way, 65 of them failing the check (worker reports overall: 56% over 1,600 characters, 21% over 2,400). `PreToolUse` now also matches `SubagentHandback`: a `flash-lite-scout` / `flash-worker` report that fails the check is refused once with the `SubagentStop` reason, and the subagent resends it. The once-per-subagent limit is shared with `SubagentStop`, and `CLAUDE_MITOSIS_ENFORCE_REPORT=0` turns both off. A refusal is counted in the heartbeat like a blocked stop.
+- Heartbeat (2.9.0): a session started before the update keeps running older hooks. Those rewrote `heartbeat-<platform>.json` in the flat format on every write, which reset the per-version buckets and all earlier counters. The hooks now write `heartbeat-<platform>.v2.json`. Its first write imports the old file once (a flat file becomes the `pre-2.9` bucket, a 2.9.0 file keeps its buckets), and the old file is never written again. Doctor reads the `.v2` file when it exists. New row `heartbeat.legacy` warns when older hooks have run since the import, with the version they report.
+
+### Changed
+- The 2.9.0 report-length figures under-counted worker reports. They measured the subagent's last message, which in auto mode is not the report. The corrected figures are in the entry above. The limits stay at 1,600 for scouts and 2,400 for workers until auto mode data with enforcement is in.
+
 ## 2.9.0 - 2026-12-13
 
 GPT-6.3 Astra, Codex spawn overrides, the live Claude primary model, per-version heartbeat and a larger worker report limit. Verified on Claude Code 2.1.346, Codex 0.177.4 and agy 1.5.30. Routing rules are unchanged.
