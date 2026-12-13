@@ -35,7 +35,7 @@ class Base(v290.Base):
         self.ws = str(Path(self._tmp.name).resolve())
 
     def p(self, name):
-        return os.path.join(self.ws, name)
+        return os.path.join(self.ws, *name.split("/"))
 
     def bash(self, edit_diff, **extra):
         response = {"stdout": "", "stderr": "", "interrupted": False}
