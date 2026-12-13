@@ -1,0 +1,831 @@
+{
+  "cli_version": "2.1.346",
+  "modes": {
+    "post-tool-use": {
+      "Agent": {
+        "payload": [
+          "dict"
+        ],
+        "payload.context_window": [
+          "dict"
+        ],
+        "payload.context_window.context_window_size": [
+          "int"
+        ],
+        "payload.cwd": [
+          "str"
+        ],
+        "payload.duration_ms": [
+          "int"
+        ],
+        "payload.effort": [
+          "dict"
+        ],
+        "payload.effort.level": [
+          "str"
+        ],
+        "payload.hook_event_name": [
+          "str"
+        ],
+        "payload.model": [
+          "str"
+        ],
+        "payload.permission_mode": [
+          "str"
+        ],
+        "payload.prompt_id": [
+          "str"
+        ],
+        "payload.scratchpad_dir": [
+          "str"
+        ],
+        "payload.session_id": [
+          "str"
+        ],
+        "payload.tool_input": [
+          "dict"
+        ],
+        "payload.tool_input.description": [
+          "str"
+        ],
+        "payload.tool_input.effort": [
+          "str"
+        ],
+        "payload.tool_input.model": [
+          "str"
+        ],
+        "payload.tool_input.prompt": [
+          "str"
+        ],
+        "payload.tool_input.subagent_type": [
+          "str"
+        ],
+        "payload.tool_name": [
+          "str"
+        ],
+        "payload.tool_response": [
+          "dict"
+        ],
+        "payload.tool_response.agentId": [
+          "str"
+        ],
+        "payload.tool_response.canContinueAgent": [
+          "bool"
+        ],
+        "payload.tool_response.canReadOutputFile": [
+          "bool"
+        ],
+        "payload.tool_response.description": [
+          "str"
+        ],
+        "payload.tool_response.isAsync": [
+          "bool"
+        ],
+        "payload.tool_response.outputFile": [
+          "str"
+        ],
+        "payload.tool_response.prompt": [
+          "str"
+        ],
+        "payload.tool_response.resolvedModel": [
+          "str"
+        ],
+        "payload.tool_response.status": [
+          "str"
+        ],
+        "payload.tool_use_id": [
+          "str"
+        ],
+        "payload.transcript_path": [
+          "str"
+        ],
+        "result": [
+          "dict"
+        ]
+      },
+      "Bash": {
+        "payload": [
+          "dict"
+        ],
+        "payload.agent_id": [
+          "str"
+        ],
+        "payload.agent_type": [
+          "str"
+        ],
+        "payload.context_window": [
+          "dict"
+        ],
+        "payload.context_window.context_window_size": [
+          "int"
+        ],
+        "payload.cwd": [
+          "str"
+        ],
+        "payload.duration_ms": [
+          "int"
+        ],
+        "payload.effort": [
+          "dict"
+        ],
+        "payload.effort.level": [
+          "str"
+        ],
+        "payload.hook_event_name": [
+          "str"
+        ],
+        "payload.model": [
+          "str"
+        ],
+        "payload.permission_mode": [
+          "str"
+        ],
+        "payload.prompt_id": [
+          "str"
+        ],
+        "payload.scratchpad_dir": [
+          "str"
+        ],
+        "payload.session_id": [
+          "str"
+        ],
+        "payload.tool_input": [
+          "dict"
+        ],
+        "payload.tool_input.command": [
+          "str"
+        ],
+        "payload.tool_input.description": [
+          "str"
+        ],
+        "payload.tool_name": [
+          "str"
+        ],
+        "payload.tool_response": [
+          "dict"
+        ],
+        "payload.tool_response.bashEditDiff": [
+          "dict"
+        ],
+        "payload.tool_response.bashEditDiff.changedFiles": [
+          "list"
+        ],
+        "payload.tool_response.bashEditDiff.changedFiles[]": [
+          "str"
+        ],
+        "payload.tool_response.bashEditDiff.createdFiles": [
+          "list"
+        ],
+        "payload.tool_response.bashEditDiff.createdFiles[]": [
+          "str"
+        ],
+        "payload.tool_response.bashEditDiff.files": [
+          "list"
+        ],
+        "payload.tool_response.bashEditDiff.moreFiles": [
+          "int"
+        ],
+        "payload.tool_response.interrupted": [
+          "bool"
+        ],
+        "payload.tool_response.isImage": [
+          "bool"
+        ],
+        "payload.tool_response.noOutputExpected": [
+          "bool"
+        ],
+        "payload.tool_response.stderr": [
+          "str"
+        ],
+        "payload.tool_response.stdout": [
+          "str"
+        ],
+        "payload.tool_use_id": [
+          "str"
+        ],
+        "payload.transcript_path": [
+          "str"
+        ],
+        "result": [
+          "dict"
+        ]
+      },
+      "SubagentHandback": {
+        "payload": [
+          "dict"
+        ],
+        "payload.agent_id": [
+          "str"
+        ],
+        "payload.agent_type": [
+          "str"
+        ],
+        "payload.context_window": [
+          "dict"
+        ],
+        "payload.context_window.context_window_size": [
+          "int"
+        ],
+        "payload.cwd": [
+          "str"
+        ],
+        "payload.duration_ms": [
+          "int"
+        ],
+        "payload.effort": [
+          "dict"
+        ],
+        "payload.effort.level": [
+          "str"
+        ],
+        "payload.hook_event_name": [
+          "str"
+        ],
+        "payload.model": [
+          "str"
+        ],
+        "payload.permission_mode": [
+          "str"
+        ],
+        "payload.prompt_id": [
+          "str"
+        ],
+        "payload.scratchpad_dir": [
+          "str"
+        ],
+        "payload.session_id": [
+          "str"
+        ],
+        "payload.tool_input": [
+          "dict"
+        ],
+        "payload.tool_input.message": [
+          "str"
+        ],
+        "payload.tool_name": [
+          "str"
+        ],
+        "payload.tool_response": [
+          "dict"
+        ],
+        "payload.tool_response.message": [
+          "str"
+        ],
+        "payload.tool_response.success": [
+          "bool"
+        ],
+        "payload.tool_use_id": [
+          "str"
+        ],
+        "payload.transcript_path": [
+          "str"
+        ],
+        "result": [
+          "dict"
+        ]
+      }
+    },
+    "pre-invocation": {
+      "-": {
+        "payload": [
+          "dict"
+        ],
+        "payload.cwd": [
+          "str"
+        ],
+        "payload.hook_event_name": [
+          "str"
+        ],
+        "payload.permission_mode": [
+          "str"
+        ],
+        "payload.prompt": [
+          "str"
+        ],
+        "payload.prompt_id": [
+          "str"
+        ],
+        "payload.scratchpad_dir": [
+          "str"
+        ],
+        "payload.session_id": [
+          "str"
+        ],
+        "payload.transcript_path": [
+          "str"
+        ],
+        "result": [
+          "dict"
+        ],
+        "result.hookSpecificOutput": [
+          "dict"
+        ],
+        "result.hookSpecificOutput.additionalContext": [
+          "str"
+        ],
+        "result.hookSpecificOutput.hookEventName": [
+          "str"
+        ]
+      }
+    },
+    "pre-tool-use": {
+      "Agent": {
+        "payload": [
+          "dict"
+        ],
+        "payload.context_window": [
+          "dict"
+        ],
+        "payload.context_window.context_window_size": [
+          "int"
+        ],
+        "payload.cwd": [
+          "str"
+        ],
+        "payload.effort": [
+          "dict"
+        ],
+        "payload.effort.level": [
+          "str"
+        ],
+        "payload.hook_event_name": [
+          "str"
+        ],
+        "payload.model": [
+          "str"
+        ],
+        "payload.permission_mode": [
+          "str"
+        ],
+        "payload.prompt_id": [
+          "str"
+        ],
+        "payload.scratchpad_dir": [
+          "str"
+        ],
+        "payload.session_id": [
+          "str"
+        ],
+        "payload.tool_input": [
+          "dict"
+        ],
+        "payload.tool_input.description": [
+          "str"
+        ],
+        "payload.tool_input.prompt": [
+          "str"
+        ],
+        "payload.tool_input.subagent_type": [
+          "str"
+        ],
+        "payload.tool_name": [
+          "str"
+        ],
+        "payload.tool_use_id": [
+          "str"
+        ],
+        "payload.transcript_path": [
+          "str"
+        ],
+        "result": [
+          "dict"
+        ],
+        "result.hookSpecificOutput": [
+          "dict"
+        ],
+        "result.hookSpecificOutput.hookEventName": [
+          "str"
+        ],
+        "result.hookSpecificOutput.permissionDecision": [
+          "str"
+        ],
+        "result.hookSpecificOutput.permissionDecisionReason": [
+          "str"
+        ],
+        "result.hookSpecificOutput.updatedInput": [
+          "dict"
+        ],
+        "result.hookSpecificOutput.updatedInput.description": [
+          "str"
+        ],
+        "result.hookSpecificOutput.updatedInput.effort": [
+          "str"
+        ],
+        "result.hookSpecificOutput.updatedInput.model": [
+          "str"
+        ],
+        "result.hookSpecificOutput.updatedInput.prompt": [
+          "str"
+        ],
+        "result.hookSpecificOutput.updatedInput.subagent_type": [
+          "str"
+        ]
+      },
+      "Bash": {
+        "payload": [
+          "dict"
+        ],
+        "payload.agent_id": [
+          "str"
+        ],
+        "payload.agent_type": [
+          "str"
+        ],
+        "payload.context_window": [
+          "dict"
+        ],
+        "payload.context_window.context_window_size": [
+          "int"
+        ],
+        "payload.cwd": [
+          "str"
+        ],
+        "payload.effort": [
+          "dict"
+        ],
+        "payload.effort.level": [
+          "str"
+        ],
+        "payload.hook_event_name": [
+          "str"
+        ],
+        "payload.model": [
+          "str"
+        ],
+        "payload.permission_mode": [
+          "str"
+        ],
+        "payload.prompt_id": [
+          "str"
+        ],
+        "payload.scratchpad_dir": [
+          "str"
+        ],
+        "payload.session_id": [
+          "str"
+        ],
+        "payload.tool_input": [
+          "dict"
+        ],
+        "payload.tool_input.command": [
+          "str"
+        ],
+        "payload.tool_input.description": [
+          "str"
+        ],
+        "payload.tool_name": [
+          "str"
+        ],
+        "payload.tool_use_id": [
+          "str"
+        ],
+        "payload.transcript_path": [
+          "str"
+        ],
+        "result": [
+          "dict"
+        ]
+      },
+      "Edit": {
+        "payload": [
+          "dict"
+        ],
+        "payload.agent_id": [
+          "str"
+        ],
+        "payload.agent_type": [
+          "str"
+        ],
+        "payload.context_window": [
+          "dict"
+        ],
+        "payload.context_window.context_window_size": [
+          "int"
+        ],
+        "payload.cwd": [
+          "str"
+        ],
+        "payload.effort": [
+          "dict"
+        ],
+        "payload.effort.level": [
+          "str"
+        ],
+        "payload.hook_event_name": [
+          "str"
+        ],
+        "payload.model": [
+          "str"
+        ],
+        "payload.permission_mode": [
+          "str"
+        ],
+        "payload.prompt_id": [
+          "str"
+        ],
+        "payload.scratchpad_dir": [
+          "str"
+        ],
+        "payload.session_id": [
+          "str"
+        ],
+        "payload.tool_input": [
+          "dict"
+        ],
+        "payload.tool_input.file_path": [
+          "str"
+        ],
+        "payload.tool_input.new_string": [
+          "str"
+        ],
+        "payload.tool_input.old_string": [
+          "str"
+        ],
+        "payload.tool_input.replace_all": [
+          "bool"
+        ],
+        "payload.tool_name": [
+          "str"
+        ],
+        "payload.tool_use_id": [
+          "str"
+        ],
+        "payload.transcript_path": [
+          "str"
+        ],
+        "result": [
+          "dict"
+        ]
+      },
+      "Read": {
+        "payload": [
+          "dict"
+        ],
+        "payload.agent_id": [
+          "str"
+        ],
+        "payload.agent_type": [
+          "str"
+        ],
+        "payload.context_window": [
+          "dict"
+        ],
+        "payload.context_window.context_window_size": [
+          "int"
+        ],
+        "payload.cwd": [
+          "str"
+        ],
+        "payload.effort": [
+          "dict"
+        ],
+        "payload.effort.level": [
+          "str"
+        ],
+        "payload.hook_event_name": [
+          "str"
+        ],
+        "payload.model": [
+          "str"
+        ],
+        "payload.permission_mode": [
+          "str"
+        ],
+        "payload.prompt_id": [
+          "str"
+        ],
+        "payload.scratchpad_dir": [
+          "str"
+        ],
+        "payload.session_id": [
+          "str"
+        ],
+        "payload.tool_input": [
+          "dict"
+        ],
+        "payload.tool_input.file_path": [
+          "str"
+        ],
+        "payload.tool_name": [
+          "str"
+        ],
+        "payload.tool_use_id": [
+          "str"
+        ],
+        "payload.transcript_path": [
+          "str"
+        ],
+        "result": [
+          "dict"
+        ]
+      }
+    },
+    "session-start": {
+      "-": {
+        "payload": [
+          "dict"
+        ],
+        "payload.cwd": [
+          "str"
+        ],
+        "payload.hook_event_name": [
+          "str"
+        ],
+        "payload.model": [
+          "str"
+        ],
+        "payload.scratchpad_dir": [
+          "str"
+        ],
+        "payload.session_id": [
+          "str"
+        ],
+        "payload.source": [
+          "str"
+        ],
+        "payload.transcript_path": [
+          "str"
+        ],
+        "result": [
+          "dict"
+        ],
+        "result.hookSpecificOutput": [
+          "dict"
+        ],
+        "result.hookSpecificOutput.additionalContext": [
+          "str"
+        ],
+        "result.hookSpecificOutput.hookEventName": [
+          "str"
+        ]
+      }
+    },
+    "stop": {
+      "-": {
+        "payload": [
+          "dict"
+        ],
+        "payload.background_tasks": [
+          "list"
+        ],
+        "payload.background_tasks[]": [
+          "dict"
+        ],
+        "payload.background_tasks[].agent_type": [
+          "str"
+        ],
+        "payload.background_tasks[].description": [
+          "str"
+        ],
+        "payload.background_tasks[].id": [
+          "str"
+        ],
+        "payload.background_tasks[].status": [
+          "str"
+        ],
+        "payload.background_tasks[].type": [
+          "str"
+        ],
+        "payload.context_window": [
+          "dict"
+        ],
+        "payload.context_window.context_window_size": [
+          "int"
+        ],
+        "payload.cwd": [
+          "str"
+        ],
+        "payload.effort": [
+          "dict"
+        ],
+        "payload.effort.level": [
+          "str"
+        ],
+        "payload.hook_event_name": [
+          "str"
+        ],
+        "payload.last_assistant_message": [
+          "str"
+        ],
+        "payload.model": [
+          "str"
+        ],
+        "payload.permission_mode": [
+          "str"
+        ],
+        "payload.prompt_id": [
+          "str"
+        ],
+        "payload.scratchpad_dir": [
+          "str"
+        ],
+        "payload.session_crons": [
+          "list"
+        ],
+        "payload.session_id": [
+          "str"
+        ],
+        "payload.stop_hook_active": [
+          "bool"
+        ],
+        "payload.transcript_path": [
+          "str"
+        ],
+        "result": [
+          "dict"
+        ]
+      }
+    },
+    "subagent-stop": {
+      "-": {
+        "payload": [
+          "dict"
+        ],
+        "payload.agent_id": [
+          "str"
+        ],
+        "payload.agent_transcript_path": [
+          "str"
+        ],
+        "payload.agent_type": [
+          "str"
+        ],
+        "payload.background_tasks": [
+          "list"
+        ],
+        "payload.background_tasks[]": [
+          "dict"
+        ],
+        "payload.background_tasks[].agent_type": [
+          "str"
+        ],
+        "payload.background_tasks[].description": [
+          "str"
+        ],
+        "payload.background_tasks[].id": [
+          "str"
+        ],
+        "payload.background_tasks[].status": [
+          "str"
+        ],
+        "payload.background_tasks[].type": [
+          "str"
+        ],
+        "payload.context_window": [
+          "dict"
+        ],
+        "payload.context_window.context_window_size": [
+          "int"
+        ],
+        "payload.cwd": [
+          "str"
+        ],
+        "payload.effort": [
+          "dict"
+        ],
+        "payload.effort.level": [
+          "str"
+        ],
+        "payload.hook_event_name": [
+          "str"
+        ],
+        "payload.last_assistant_message": [
+          "str"
+        ],
+        "payload.model": [
+          "str"
+        ],
+        "payload.permission_mode": [
+          "str"
+        ],
+        "payload.prompt_id": [
+          "str"
+        ],
+        "payload.scratchpad_dir": [
+          "str"
+        ],
+        "payload.session_crons": [
+          "list"
+        ],
+        "payload.session_id": [
+          "str"
+        ],
+        "payload.stop_hook_active": [
+          "bool"
+        ],
+        "payload.transcript_path": [
+          "str"
+        ],
+        "result": [
+          "dict"
+        ]
+      }
+    }
+  },
+  "platform": "claude",
+  "scenarios": [
+    "headless-auto",
+    "interactive-model-switch"
+  ],
+  "shape_version": 1
+}

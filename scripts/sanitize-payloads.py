@@ -231,6 +231,7 @@ FREE_KEYS = frozenset((
     "fork_turns", "run_in_background", "timeout_ms", "target", "decision", "reason", "level", "source", "name",
     "Model", "Role", "TypeName", "Prompt", "CommandLine", "WaitMsBeforeAsync", "toolSummary", "Path", "Content",
     "toolsUsedLine", "adviceNotes", "parent_tool_use_id", "tool_target_is_remote", "workspace_cwd", "steps", "title", "isAsync", "canReadOutputFile", "outputFile",
+    "bashEditDiff", "files", "moreFiles", "changedFiles", "createdFiles", "success",
 ))
 FREE_PARENTS = frozenset(("tool_response", "env", "headers"))
 # Kept apart: 'tool_input' and 'args' are free-form only when the tool next to them is not on TOOL_NAMES.
