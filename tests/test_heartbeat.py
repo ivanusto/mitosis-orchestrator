@@ -58,7 +58,9 @@ class Base(unittest.TestCase):
                               env=self.env(**env), timeout=60)
 
     def read(self, platform="claude"):
-        return json.loads((self.dir / ("heartbeat-%s.json" % platform)).read_text(encoding="utf-8"))
+        data = json.loads((self.dir / ("heartbeat-%s.json" % platform)).read_text(encoding="utf-8"))
+        # 2.9 layout: counters live in per-version buckets; flatten the current one for the older assertions
+        return dict(data, **data["buckets"][data["version"] or "unknown"])
 
     def expire(self, platform="claude"):
         p = self.dir / ("heartbeat-%s.json" % platform)
@@ -71,7 +73,7 @@ class TestEntrypoint(Base):
         r = self.run_main(json.dumps(CLAUDE_BASH).encode())
         self.assertEqual(r.returncode, 0, r.stderr)
         data = self.read("claude")
-        self.assertEqual(data["schema"], 1)
+        self.assertEqual(data["schema"], 2)
         self.assertEqual(data["last_event"], "pre-tool-use")
         self.assertEqual(data["events"], 1)
         self.assertEqual(data["plugin_version"], json.loads((ROOT / "plugin.json").read_text())["version"])

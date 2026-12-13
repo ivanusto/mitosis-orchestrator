@@ -1,6 +1,6 @@
 """Persistent per-platform "wire heartbeat": what the hooks really saw on the wire.
 
-One small JSON file per platform, `<dir>/heartbeat-<platform>.json`, so a doctor can tell a
+One small JSON file per platform, `<dir>/heartbeat-<platform>.json` (counters in per-plugin-version buckets), so a doctor can tell a
 silently dead platform (unhandled tool names, unreadable stdin, hook errors) from a healthy one.
 
 Privacy: only counters, tool names (sanitised, capped) and exception CLASS names are stored.
@@ -24,7 +24,10 @@ from typing import Any, Dict, Optional
 from .common import is_claude_code_payload, is_codex_payload
 from .report import REPORT_PROBLEM_CLASSES
 
-SCHEMA = 1
+SCHEMA = 2
+MAX_BUCKETS = 6  # newest per-version buckets kept, besides the "pre-2.9" one
+LEGACY_BUCKET = "pre-2.9"
+MAP_KEYS = ("unhandled_spawn_tools", "tool_failures", "report_bad_scout", "report_bad_worker", "builtin_stops", "breaker")
 THROTTLE_SECONDS = 60.0
 MAX_NAMES = 16
 BUILTIN_STOP_NAMES = ("Explore", "Plan", "general-purpose", "other")
@@ -148,6 +151,55 @@ def _merge_counts(old: Any, new: Dict[str, int], keys: tuple) -> Dict[str, int]:
     return {k: _int(base.get(k)) + int(new.get(k, 0)) for k in keys}
 
 
+def _bucket_name(version: Optional[str]) -> str:
+    return _clean_name(version)[:32] if isinstance(version, str) and version else "unknown"
+
+
+def _stamp(value: Any) -> Optional[str]:
+    return value[:20] if isinstance(value, str) and re.match(r"^\d{4}-\d\d-\d\dT[\d:]{8}Z$", value) else None
+
+
+def _merge_bucket(old: Any, pending: Dict[str, Any], events: int, replacement_chars: int) -> Dict[str, Any]:
+    base = old if isinstance(old, dict) else {}
+    out: Dict[str, Any] = {
+        "events": _int(base.get("events")) + events,
+        "stdin_replacement_chars": _int(base.get("stdin_replacement_chars")) + replacement_chars,
+        "pin": _merge_counts(base.get("pin"), pending.get("pin", {}), ("verified", "mismatch", "unknown")),
+        "report": _merge_counts(base.get("report"), pending.get("report", {}), ("ok", "bad")),
+    }
+    for key in MAP_KEYS:
+        out[key] = _merge_map(base.get(key), pending.get(key, {}))
+    return out
+
+
+def _load_buckets(old: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+    """Existing buckets; an old flat (pre-2.9) file becomes the "pre-2.9" bucket with unknown dates."""
+    raw = old.get("buckets")
+    out: Dict[str, Dict[str, Any]] = {}
+    if isinstance(raw, dict):
+        for k, v in raw.items():
+            if isinstance(k, str) and isinstance(v, dict):
+                b = _merge_bucket(v, {}, 0, 0)
+                b["first_seen"] = _stamp(v.get("first_seen"))
+                b["last_seen"] = _stamp(v.get("last_seen"))
+                out[_bucket_name(k)] = b
+    elif any(k in old for k in ("events", "pin", "report", "unhandled_spawn_tools")):
+        b = _merge_bucket(old, {}, 0, 0)
+        b["first_seen"] = None
+        b["last_seen"] = None
+        out[LEGACY_BUCKET] = b
+    return out
+
+
+def _cap_buckets(buckets: Dict[str, Dict[str, Any]], current: str) -> Dict[str, Dict[str, Any]]:
+    """Keep "pre-2.9", the current bucket and the newest MAX_BUCKETS-1 others by last_seen."""
+    others = [k for k in buckets if k not in (LEGACY_BUCKET, current)]
+    others.sort(key=lambda k: buckets[k].get("last_seen") or "")
+    drop = max(0, len(others) - (MAX_BUCKETS - 1))
+    dropped = set(others[:drop])
+    return {k: v for k, v in buckets.items() if k not in dropped}
+
+
 def _atomic_write(path: Path, data: Dict[str, Any]) -> None:
     directory = path.parent
     directory.mkdir(parents=True, exist_ok=True)
@@ -186,22 +238,22 @@ def record_event(payload: Any, mode: str, *, error_class: Optional[str] = None,
         old = _read_existing(path)
         pending = dict(_PENDING)
         events = _EVENTS_PENDING[0]
+        version = _plugin_version()
+        name = _bucket_name(version)
+        stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now))
+        buckets = _load_buckets(old)
+        bucket = _merge_bucket(buckets.get(name), pending, events, int(replacement_chars))
+        bucket["first_seen"] = _stamp(buckets.get(name, {}).get("first_seen")) or stamp
+        bucket["last_seen"] = stamp
+        buckets[name] = bucket
         data: Dict[str, Any] = {
             "schema": SCHEMA,
-            "plugin_version": _plugin_version(),
+            "plugin_version": version,
+            "version": version,
             "python": "%d.%d.%d" % tuple(sys.version_info[:3]),
             "last_event": _clean_name(mode),
             "last_event_at": int(now),
-            "events": _int(old.get("events")) + events,
-            "unhandled_spawn_tools": _merge_map(old.get("unhandled_spawn_tools"), pending.get("unhandled_spawn_tools", {})),
-            "tool_failures": _merge_map(old.get("tool_failures"), pending.get("tool_failures", {})),
-            "stdin_replacement_chars": _int(old.get("stdin_replacement_chars")) + int(replacement_chars),
-            "pin": _merge_counts(old.get("pin"), pending.get("pin", {}), ("verified", "mismatch", "unknown")),
-            "report": _merge_counts(old.get("report"), pending.get("report", {}), ("ok", "bad")),
-            "report_bad_scout": _merge_map(old.get("report_bad_scout"), pending.get("report_bad_scout", {})),
-            "report_bad_worker": _merge_map(old.get("report_bad_worker"), pending.get("report_bad_worker", {})),
-            "builtin_stops": _merge_map(old.get("builtin_stops"), pending.get("builtin_stops", {})),
-            "breaker": _merge_map(old.get("breaker"), pending.get("breaker", {})),
+            "buckets": _cap_buckets(buckets, name),
             "last_error": old.get("last_error") if isinstance(old.get("last_error"), dict) else None,
         }
         if error_class:

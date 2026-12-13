@@ -46,7 +46,7 @@ HEARTBEAT_STALE_DAYS = 14
 PROBE_TIMEOUT = 60
 CODEX_EVENTS = ("pre_tool_use", "post_tool_use", "session_start", "user_prompt_submit", "subagent_stop", "stop")
 # Adding a version here needs a tests/codex_trust_oracle.py run; it is independent of spec/compat.toml.
-CODEX_TRUST_VERIFIED = ("0.166", "0.172", "0.175")  # major.minor of Codex releases whose hook-trust hashing was checked against source
+CODEX_TRUST_VERIFIED = ("0.166", "0.172", "0.175", "0.177")  # major.minor of Codex releases whose hook-trust hashing was checked against source
 CODEX_EVENT_LABELS = {"SessionStart": "session_start", "UserPromptSubmit": "user_prompt_submit", "PreToolUse": "pre_tool_use",
                       "PostToolUse": "post_tool_use", "SubagentStop": "subagent_stop", "Stop": "stop"}
 CODEX_MATCHER_EVENTS = ("pre_tool_use", "post_tool_use", "session_start", "subagent_stop")
@@ -472,9 +472,18 @@ def validate_codex(obj: Any, models: Dict[str, Any]) -> Tuple[str, str, str]:
     upd = dig(spec, "updatedInput")
     if not isinstance(upd, dict):
         return FAIL, "no updatedInput: `collaborationspawn_agent` was not recognised", ""
-    if upd.get("message") != OPAQUE or upd.get("agent_type") != "worker" or "model" in upd:
+    if upd.get("message") != OPAQUE or upd.get("agent_type") != "worker":
         return FAIL, "opaque spawn was not rewritten to agent_type `worker` with the message kept", ""
-    return OK, "opaque spawn routed to the worker role", json.dumps(upd, sort_keys=True)
+    # 2.9: a fork_turns "none" spawn accepts overrides, so the hook writes the pin into the arguments.
+    if not _codex_pin_in_args(upd, models, "worker"):
+        return FAIL, "fork_turns none spawn does not carry the worker pin (model `%s`, effort `%s`)" % (
+            safe(dig(models, "codex", "worker", "model")), safe(dig(models, "codex", "worker", "effort"))), ""
+    return OK, "opaque spawn routed to the worker role with the pin in its arguments", json.dumps(upd, sort_keys=True)
+
+
+def _codex_pin_in_args(upd: Dict[str, Any], models: Dict[str, Any], tier: str) -> bool:
+    return (upd.get("model") == dig(models, "codex", tier, "model")
+            and upd.get("reasoning_effort") == dig(models, "codex", tier, "effort"))
 
 
 def validate_codex_text(obj: Any, models: Dict[str, Any]) -> Tuple[str, str, str]:
@@ -482,7 +491,7 @@ def validate_codex_text(obj: Any, models: Dict[str, Any]) -> Tuple[str, str, str
     if not isinstance(upd, dict):
         return FAIL, "no updatedInput for the plain-text spawn", ""
     msg = str(upd.get("message", ""))
-    if not msg.startswith(ZH_LOOKUP) or "REPORT FORMAT" not in msg or "model" in upd:
+    if not msg.startswith(ZH_LOOKUP) or "REPORT FORMAT" not in msg or not _codex_pin_in_args(upd, models, "scout"):
         return FAIL, "plain-text spawn came back altered (stdin decoding) or without the report format", ""
     return OK, "plain-text spawn kept intact with the report format", json.dumps(upd, sort_keys=True)
 
@@ -582,6 +591,34 @@ def age_text(seconds: float) -> str:
     return "%dm" % (seconds // 60)
 
 
+LEGACY_BUCKET = "pre-2.9"
+
+
+def heartbeat_buckets(data: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+    """Per-version counter buckets; an old flat file counts as one "pre-2.9" bucket."""
+    raw = data.get("buckets")
+    if isinstance(raw, dict):
+        return {k: v for k, v in raw.items() if isinstance(k, str) and isinstance(v, dict)}
+    return {LEGACY_BUCKET: data}
+
+
+def _num(value: Any) -> int:
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
+
+
+def cumulative_view(buckets: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+    out: Dict[str, Any] = {"events": 0, "bad": 0, "ok": 0, "mismatch": 0, "repl": 0, "classes": {}}
+    for b in buckets.values():
+        out["events"] += _num(b.get("events"))
+        out["repl"] += _num(b.get("stdin_replacement_chars"))
+        out["ok"] += _num(dig(b, "report", "ok"))
+        out["bad"] += _num(dig(b, "report", "bad"))
+        out["mismatch"] += _num(dig(b, "pin", "mismatch"))
+        for k, n in _class_counts(b.get("report_bad_worker")):
+            out["classes"][k] = out["classes"].get(k, 0) + n
+    return out
+
+
 def check_heartbeat(ctx: Ctx, platform: str, installed: Optional[str]) -> None:
     path = ctx.heartbeat_dir() / ("heartbeat-%s.json" % platform)
     data, err = load_json(path)
@@ -592,6 +629,21 @@ def check_heartbeat(ctx: Ctx, platform: str, installed: Optional[str]) -> None:
         ctx.add(platform, "heartbeat", UNKNOWN, "heartbeat file %s is unreadable" % path)
         return
     now = time.time()
+    buckets = heartbeat_buckets(data)
+    legacy = "buckets" not in data
+    want = installed if installed else (data.get("version") if isinstance(data.get("version"), str) else data.get("plugin_version"))
+    if legacy:
+        label, main = LEGACY_BUCKET, data
+    else:
+        label, main = safe(want if isinstance(want, str) else "?"), buckets.get(want) if isinstance(want, str) else None
+        if main is None:
+            main = {}
+    cum = cumulative_view(buckets)
+    data_all = data  # file-level fields (last_error, plugin_version, last_event_at)
+    data = dict(main)
+    data["last_error"] = data_all.get("last_error")
+    data["plugin_version"] = data_all.get("plugin_version")
+    data["last_event_at"] = data_all.get("last_event_at")
     unhandled = data.get("unhandled_spawn_tools")
     if isinstance(unhandled, dict) and unhandled:
         names = ", ".join("`%s`" % safe(k) for k in sorted(unhandled)[:8])
@@ -633,6 +685,11 @@ def check_heartbeat(ctx: Ctx, platform: str, installed: Optional[str]) -> None:
         ctx.add(platform, "heartbeat.age", OK, "last hook event %s ago" % age_text(now - last))
     check_report_rejections(ctx, platform, data)
     check_builtin_stops(ctx, platform, data)
+    ctx.add(platform, "heartbeat.cumulative", OK,
+            "info: counters for %s: %d events, %d report ok / %d bad; all %d bucket(s) (%s): %d events, %d report ok / %d bad, %d pin mismatch(es)%s"
+            % (label, _num(main.get("events")), _num(dig(main, "report", "ok")), _num(dig(main, "report", "bad")),
+               len(buckets), ", ".join(safe(k, 24) for k in sorted(buckets)[:8]), cum["events"], cum["ok"], cum["bad"], cum["mismatch"],
+               ("; worker rejections by class: " + ", ".join("%s=%d" % (safe(k, 48), n) for k, n in sorted(cum["classes"].items())[:12])) if cum["classes"] else ""))
 
 
 BUILTIN_STOP_NAMES = ("Explore", "Plan", "general-purpose", "other")
@@ -1054,6 +1111,20 @@ def check_scout_shell_rules(ctx: Ctx, platform: str) -> None:
         ctx.add(platform, "scout_shell_rules", OK, "info: posix (no pwsh or powershell found)")
 
 
+def check_hooks_python(ctx: Ctx, platform: str) -> None:
+    """The Codex hook commands end in `|| exit 0` (fail-open by design): without Python the guards are silently off."""
+    names = ("python3", "python") + (("py",) if os.name == "nt" else ())
+    found = None
+    try:
+        found = next((n for n in names if shutil.which(n)), None)
+    except Exception:
+        found = None
+    if found:
+        ctx.add(platform, "hooks.python", OK, "`%s` resolves on PATH" % found)
+    else:
+        ctx.add(platform, "hooks.python", WARN, "no python3/python on PATH: Codex hooks exit 0 and every guard is silently off (fail-open by design)")
+
+
 def effective_codex_model(models: Optional[Dict[str, Any]], tier: str) -> Optional[str]:
     """The model a Codex tier is pinned to: a valid CODEX_MITOSIS_<TIER>_MODEL, else spec/models.toml."""
     override = os.environ.get("CODEX_MITOSIS_%s_MODEL" % tier.upper(), "").strip()
@@ -1157,6 +1228,7 @@ def check_codex(ctx: Ctx) -> None:
     check_codex_pinned_models(ctx, p, cfg, xdir, models)
     offline_probe(ctx, p, root)
     check_scout_shell_rules(ctx, p)
+    check_hooks_python(ctx, p)
     check_heartbeat(ctx, p, version)
 
 

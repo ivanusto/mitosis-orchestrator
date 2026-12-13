@@ -262,6 +262,7 @@ class HeartbeatTest(Base):
         path = Path(self.tmp.name) / "hb" / "heartbeat-claude.json"
         raw = path.read_text(encoding="utf-8")
         data = json.loads(raw)
+        data = dict(data, **data["buckets"][data["version"]])  # 2.9 layout: counters live in per-version buckets
         self.assertEqual(data["builtin_stops"], {"Explore": 2, "Plan": 1, "general-purpose": 1, "other": 1})
         self.assertNotIn(SECRET, raw)
 
