@@ -6,7 +6,19 @@ from typing import Any, Dict, Optional, Tuple
 from .common import _GEN, _get_env
 
 
-MAX_SUBAGENT_REPORT_CHARS = _GEN.REPORT_MAX_CHARS
+MAX_SCOUT_REPORT_CHARS = _GEN.REPORT_SCOUT_MAX_CHARS
+
+
+MAX_WORKER_REPORT_CHARS = _GEN.REPORT_WORKER_MAX_CHARS
+
+
+# Backward-compatible alias: the strict (scout) limit, also used when the tier is unknown.
+MAX_SUBAGENT_REPORT_CHARS = MAX_SCOUT_REPORT_CHARS
+
+
+def report_max_chars(scout: Optional[bool] = None) -> int:
+    """Counted-character limit for a tier: True scout, False worker, None unknown (kept strict)."""
+    return MAX_WORKER_REPORT_CHARS if scout is False else MAX_SCOUT_REPORT_CHARS
 
 
 MAX_REPORT_BULLET_LINES = _GEN.REPORT_MAX_BULLETS
@@ -241,20 +253,22 @@ def report_effective_length(text: str) -> int:
     return len(_FILE_LINK_RE.sub(lambda m: m.group(1) or "link", text))
 
 
-def _report_problem(text: str, require_log_uri: bool = True) -> Optional[Tuple[str, str]]:
+def _report_problem(text: str, require_log_uri: bool = True, scout: Optional[bool] = None) -> Optional[Tuple[str, str]]:
     """Check a report against the 4-header bounded format.
 
     Returns None when valid, else (class, message). The class is one of REPORT_PROBLEM_CLASSES
-    and carries no report content, so it is safe to count.
+    and carries no report content, so it is safe to count. `scout` picks the length limit
+    (True scout, False worker, None unknown: the scout limit).
     """
+    max_chars = report_max_chars(scout)
     stripped = "\n".join(l for l in (text or "").splitlines() if not REPORT_FENCE_RE.match(l)).strip()
     if not stripped:
         return "empty", "Subagent report is empty."
     effective_len = report_effective_length(stripped)
-    if effective_len > MAX_SUBAGENT_REPORT_CHARS:
+    if effective_len > max_chars:
         return "too_long", (
             f"Subagent report length ({effective_len} chars, file:// link targets not counted) exceeds maximum "
-            f"{MAX_SUBAGENT_REPORT_CHARS} chars."
+            f"{max_chars} chars."
         )
     lines = [line.strip() for line in stripped.splitlines() if line.strip()]
     max_lines = 4 + MAX_REPORT_BULLET_LINES
@@ -296,9 +310,9 @@ def _report_problem(text: str, require_log_uri: bool = True) -> Optional[Tuple[s
     return None
 
 
-def report_problem_class(text: str, require_log_uri: bool = True) -> Optional[str]:
+def report_problem_class(text: str, require_log_uri: bool = True, scout: Optional[bool] = None) -> Optional[str]:
     """The reason class of an invalid report, or None when it is valid."""
-    found = _report_problem(text, require_log_uri)
+    found = _report_problem(text, require_log_uri, scout)
     return found[0] if found else None
 
 
@@ -313,7 +327,7 @@ def store_report_problem(record: Dict[str, Any], found: Optional[Tuple[str, str]
         record.pop("report_problem", None)
 
 
-def validate_subagent_report(text: str, require_log_uri: bool = True) -> Optional[str]:
+def validate_subagent_report(text: str, require_log_uri: bool = True, scout: Optional[bool] = None) -> Optional[str]:
     """Validate that a subagent report strictly follows the 4-header bounded format.
 
     Headers required:
@@ -323,15 +337,20 @@ def validate_subagent_report(text: str, require_log_uri: bool = True) -> Optiona
       NOTES: <single sentence summary or up to 10 bullet lines (- or *)>
 
     Constraints:
-      - Total length <= 1600 characters.
+      - Total length <= 1600 characters for scouts, 2400 for workers (unknown tier: 1600).
       - At most 10 bullet lines following NOTES:.
       - If STATUS is BLOCKED or FAILED, NOTES must include a file:// URI to a .log file,
         unless require_log_uri is False (scouts are read-only and cannot write a log).
 
     Returns None if valid, or an error description string if invalid.
     """
-    found = _report_problem(text, require_log_uri)
+    found = _report_problem(text, require_log_uri, scout)
     return found[1] if found else None
 
 
 REPORT_BLOCK_REASON = _GEN.REPORT_BLOCK_REASON
+
+
+def report_block_reason(error: str, scout: Optional[bool] = None) -> str:
+    """The SubagentStop block message, stating the limit of that subagent's own tier."""
+    return REPORT_BLOCK_REASON.format(error=error, max_chars="{:,}".format(report_max_chars(scout)))

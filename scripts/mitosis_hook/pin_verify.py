@@ -172,6 +172,21 @@ def record_resolved_model_verdict(record: Dict[str, Any], expected: Any, resolve
     return verdict
 
 
+def record_hook_model_verdict(record: Dict[str, Any], expected: Any, model: Any) -> Optional[bool]:
+    """Verdict from the `model` field of a subagent's own hook events (Claude Code 2.1.345+). Evidence only:
+    never overrides a transcript verdict. Unchanged evidence leaves the record alone (callers can skip a save)."""
+    if not isinstance(model, str) or not model.strip():
+        return None
+    if record.get("pin_source") == "transcript":
+        return record.get("pin_verified")
+    verdict, actual = pin_verdict(expected, [model.strip()])
+    if verdict is not None:
+        record["pin_verified"] = verdict
+        record["actual_model"] = actual
+        record["pin_source"] = "hook-model"
+    return verdict
+
+
 def record_codex_pin_verdict(record: Dict[str, Any], expected_model: Any, expected_effort: Any,
                              turns: Tuple[Optional[Tuple[str, str]], Optional[Tuple[str, str]], int]) -> Optional[bool]:
     """Codex verdict that tells a working pin from inheritance when parent and child share a model.

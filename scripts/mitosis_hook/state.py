@@ -157,6 +157,13 @@ def _releases_state_locks(func):
     return wrapper
 
 
+def release_state_locks_if_outermost() -> None:
+    """Drop the state locks mid-handler, but only in the outermost handler call (a nested caller may still
+    rely on its lock). Used before network I/O such as a judge call."""
+    if _HANDLER_DEPTH[0] <= 1:
+        _release_state_locks()
+
+
 def _read_state_file(path: Optional[Path]) -> Dict[str, Any]:
     state = _empty_state()
     if path and path.exists():
@@ -507,7 +514,7 @@ def apply_escalation(state: Dict[str, Any], decision: Decision, platform: str,
             return decision, None
         state.pop("escalation", None)
         if platform != "claude":
-            note = f"worker {src} reported FAILED/BLOCKED; {platform} has no per-spawn model, so no escalation to the primary model"
+            note = f"worker {src} reported FAILED/BLOCKED; escalation to the primary model is implemented on Claude Code only, so {platform} keeps the worker model"
             new = decision._replace(reason=f"{decision.reason}; {note}")
             _swap_recent_decision(decision, new)
             return new, {"mode": "note", "model": None, "source": src}

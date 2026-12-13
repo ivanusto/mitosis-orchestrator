@@ -204,7 +204,8 @@ class CodexCollaborationTest(_CodexCollabBase):
         upd = self.spawn_probe(agent_type="explorer")["hookSpecificOutput"]["updatedInput"]
         self.assertEqual(upd["message"], OPAQUE)
         self.assertEqual(upd["agent_type"], "explorer")
-        self.assertNotIn("model", upd)
+        # 2.9: fork_turns "none" accepts overrides, so the scout pin is written into the arguments.
+        self.assertEqual((upd["model"], upd["reasoning_effort"]), (eo.codex_tier_model("flash_lite"), eo.codex_tier_effort("flash_lite")))
         rec = self.subagents()["probe"]
         self.assertEqual((rec["tier"], rec["task_name"]), ("flash_lite", "probe"))
 
@@ -213,11 +214,11 @@ class CodexCollaborationTest(_CodexCollabBase):
         self.assertEqual(upd["agent_type"], "worker")
         self.assertEqual(self.subagents()["probe"]["tier"], "flash")
 
-    def test_plaintext_v2_spawn_appends_report_format_without_model(self):
+    def test_plaintext_v2_spawn_appends_report_format_and_pin(self):
         upd = self.spawn_probe(message="Find where main is defined in this directory and report the file name.",
                                agent_type="explorer")["hookSpecificOutput"]["updatedInput"]
         self.assertIn("REPORT FORMAT", upd["message"])
-        self.assertNotIn("model", upd)
+        self.assertEqual(upd["model"], eo.codex_tier_model("flash_lite"))
 
     def test_opaque_followups_to_scout_are_denied(self):
         self.spawn_probe(agent_type="explorer")

@@ -2,6 +2,7 @@
 
 import copy
 import json
+import os
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -23,7 +24,7 @@ from ..models import codex_tier_effort, codex_tier_model
 from .agy import _handle_invoke_subagent
 from ..pin_verify import codex_rollout_turns, record_codex_pin_verdict
 from ..report import (
-    REPORT_BLOCK_REASON,
+    report_block_reason,
     _append_report_format_enabled,
     append_report_format,
     prompt_has_report_format,
@@ -174,8 +175,22 @@ def _handle_spawn_agent(payload: Dict[str, Any], tool_name: str, args: Dict[str,
     target_type = type_override or (SCOUT_TYPE if tier == "flash_lite" else WORKER_TYPE)
 
     updated_args = copy.deepcopy(args)
+    override_rewritten = False
     if not v2:
         updated_args["model"] = target_model
+    else:
+        # Codex 0.176+ lets a v2 spawn carry model / reasoning_effort (only with fork_turns "none").
+        # A primary-supplied override is replaced by the tier's pin; fork_turns is never touched.
+        # A fork_turns "none" spawn accepts overrides, so it gets the pin even when the primary sent none:
+        # that pins plugin-only installs without role files and changes no context.
+        has_model, has_effort = "model" in args, "reasoning_effort" in args
+        fork_none = str(args.get("fork_turns") or "").strip().lower() == "none"
+        if has_model or has_effort or fork_none:
+            if has_model or fork_none:
+                updated_args["model"] = target_model
+            if has_effort or fork_none:
+                updated_args["reasoning_effort"] = codex_tier_effort(tier)
+            override_rewritten = True
     # Built-in Codex roles always exist; flash-lite-scout / flash-worker only exist after
     # scripts/setup-codex.py, and an unknown role makes Codex fail with "unknown agent_type".
     # Incoming flash-* names are accepted as aliases and rewritten to the built-in role.
@@ -201,6 +216,8 @@ def _handle_spawn_agent(payload: Dict[str, Any], tool_name: str, args: Dict[str,
     }
     if esc_info and esc_info["mode"] == "flash":
         record["escalated"] = True
+    if override_rewritten:
+        record["override_rewritten"] = True
     if task_name:
         # The task name is the address followup_task / send_message use; register it now,
         # since PostToolUse is not guaranteed for collaboration tools.
@@ -210,11 +227,42 @@ def _handle_spawn_agent(payload: Dict[str, Any], tool_name: str, args: Dict[str,
         state.setdefault("pending_spawns", []).append(record)
     save_state(payload, state)
 
+    if override_rewritten:
+        reason = f"{reason}; model and reasoning_effort set to the tier pin in the spawn arguments"
+    elif v2:
+        role_path = _codex_role_file(codex_role)
+        if not _codex_role_pins_model(role_path):
+            return _allow(
+                f"Mitosis Orchestrator could not pin this subagent: {role_path} is missing or has no model, "
+                "so it inherits the primary's model. Run python3 scripts/setup-codex.py.",
+                updated_input=updated_args,
+                payload=payload,
+            )
     return _allow(
         f"Mitosis Orchestrator pinned subagent model: {target_model} ({reason})",
         updated_input=updated_args,
         payload=payload,
     )
+
+
+_ROLE_MODEL_RE = re.compile(r'^\s*model\s*=\s*(?:"[^"]+"|\'[^\']+\')', re.MULTILINE)
+_ROLE_PIN_CACHE: Dict[str, bool] = {}
+
+
+def _codex_role_file(role: str) -> str:
+    home = os.environ.get("CODEX_HOME") or os.path.join(os.path.expanduser("~"), ".codex")
+    return os.path.join(home, "agents", f"{role}.toml")
+
+
+def _codex_role_pins_model(path: str) -> bool:
+    """True when the Codex role file exists and sets `model = "..."`. Cached per process."""
+    if path not in _ROLE_PIN_CACHE:
+        try:
+            with open(path, encoding="utf-8") as fh:
+                _ROLE_PIN_CACHE[path] = bool(_ROLE_MODEL_RE.search(fh.read()))
+        except (OSError, UnicodeDecodeError):
+            _ROLE_PIN_CACHE[path] = False
+    return _ROLE_PIN_CACHE[path]
 
 
 def _handle_mitosis_tools(payload: Dict[str, Any], tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]:
@@ -459,7 +507,8 @@ def codex_subagent_stop(payload: Dict[str, Any], state: Dict[str, Any]) -> Optio
     rec["last_turn_id"] = payload.get("turn_id")
     if rec.get("type") in (WORKER_TYPE, SCOUT_TYPE):
         found = _report_problem(
-            str(payload.get("last_assistant_message") or ""), require_log_uri=not _is_scout_record(rec))
+            str(payload.get("last_assistant_message") or ""), require_log_uri=not _is_scout_record(rec),
+            scout=_is_scout_record(rec))
         rec["report_ok"] = found is None
         store_report_problem(rec, found)
         # v2 spawns carry no model, so the role file alone pins the child: this is the only check it worked.
@@ -505,8 +554,9 @@ def codex_report_block(state: Dict[str, Any], key: Optional[str], payload: Dict[
     if rec.get("type") not in (WORKER_TYPE, SCOUT_TYPE) or rec.get("report_blocked"):
         return {}
     error = validate_subagent_report(
-        str(payload.get("last_assistant_message") or ""), require_log_uri=not _is_scout_record(rec))
+        str(payload.get("last_assistant_message") or ""), require_log_uri=not _is_scout_record(rec),
+        scout=_is_scout_record(rec))
     if error is None:
         return {}
     rec["report_blocked"] = True
-    return {"decision": "block", "reason": REPORT_BLOCK_REASON.format(error=error)}
+    return {"decision": "block", "reason": report_block_reason(error, _is_scout_record(rec))}

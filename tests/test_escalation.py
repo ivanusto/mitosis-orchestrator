@@ -542,8 +542,9 @@ class CodexEscalationTest(_EnvBase):
             tool_input={"task_name": "w3", "fork_turns": "none", "message": OPAQUE, "agent_type": "worker"}))
         hso = out["hookSpecificOutput"]
         self.assertEqual(hso["updatedInput"]["agent_type"], "worker")
-        self.assertNotIn("model", hso["updatedInput"])
-        self.assertIn("no per-spawn model", hso["permissionDecisionReason"])
+        # fork_turns "none": the hook writes the worker pin, never the primary's model.
+        self.assertEqual(hso["updatedInput"]["model"], eo.codex_tier_model("flash"))
+        self.assertIn("Claude Code only", hso["permissionDecisionReason"])
         self.assertNotIn("escalation", self.state())
 
     def test_off_switch(self):

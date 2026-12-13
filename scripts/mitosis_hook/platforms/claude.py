@@ -25,7 +25,7 @@ from ..guards import _iter_strings
 from ..models import _delegation_hint, claude_tier_effort, claude_tier_model
 from .codex import _codex_agent_key, _is_opaque_message
 from ..report import (
-    REPORT_BLOCK_REASON,
+    report_block_reason,
     _append_report_format_enabled,
     append_report_format,
     prompt_has_report_format,
@@ -548,7 +548,7 @@ def _handle_claude_subagent_stop(payload: Dict[str, Any]) -> Dict[str, Any]:
                       and bool(record.get("pinned_model")) and _bare_agent_type(agent_type) in ("", "general-purpose"))
     if _is_plugin_agent_type(type_name):
         scout = _bare_agent_type(type_name) == SCOUT_TYPE or (record is not None and _record_tier(record) == "flash_lite")
-        found = _report_problem(report, require_log_uri=not scout)
+        found = _report_problem(report, require_log_uri=not scout, scout=scout)
         error = found[1] if found else None
         if record is not None and report.strip():
             record["report_ok"] = found is None
@@ -559,7 +559,7 @@ def _handle_claude_subagent_stop(payload: Dict[str, Any]) -> Dict[str, Any]:
                       and "last_assistant_message" in payload and key not in state.setdefault("report_nagged", []))
         if will_block:
             state["report_nagged"].append(key)
-            result = {"decision": "block", "reason": REPORT_BLOCK_REASON.format(error=error)}
+            result = {"decision": "block", "reason": report_block_reason(error, scout)}
         elif record is not None:
             # No retry can follow, so trust the declared status even when the report is malformed.
             _claude_escalate_on_stop(state, record, report, agent_id)

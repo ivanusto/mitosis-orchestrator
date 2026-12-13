@@ -86,13 +86,18 @@ def hook_format(report: dict, role: str) -> str:
     return "REPORT FORMAT:\n" + report["hook_lead"] + "\n" + "\n".join(report_lines(report, role))
 
 
+def fmt_chars(n: int) -> str:
+    return "{:,}".format(n)
+
+
 def render_body(template: str, tier: str, tool_rule: str, report: dict, role: str, fenced: bool,
                 scratch_dir: str = "<artifactDirectoryPath>/scratch") -> str:
     block = "\n".join(report_lines(report, role))
     if fenced:
         block = "```\n" + block + "\n```"
     out = template.replace("{{tier}}", tier).replace("{{tool_rule}}", tool_rule).replace("{{scratch_dir}}", scratch_dir)
-    out = out.replace("{{report_lead}}", report["agent_lead"]).replace("{{report_block}}", block)
+    out = out.replace("{{report_lead}}", report["agent_lead"].replace(
+        "{max_chars}", fmt_chars(int(report[role + "_max_chars"])))).replace("{{report_block}}", block)
     return out
 
 
@@ -224,7 +229,9 @@ def build_module(models: dict, report: dict, compat: dict) -> str:
         ("FAST_MODE_MULTIPLIER", float(models["fast"]["multiplier"])),
         ("REPORT_HEADERS", tuple(report["headers"])),
         ("REPORT_STATUS_VALUES", tuple(report["status_values"])),
-        ("REPORT_MAX_CHARS", int(report["max_chars"])),
+        ("REPORT_SCOUT_MAX_CHARS", int(report["scout_max_chars"])),
+        ("REPORT_WORKER_MAX_CHARS", int(report["worker_max_chars"])),
+        ("REPORT_MAX_CHARS", int(report["scout_max_chars"])),  # alias of the scout limit
         ("REPORT_MAX_BULLETS", int(report["max_bullets"])),
         ("REPORT_FORMAT_SCOUT", hook_format(report, "scout")),
         ("REPORT_FORMAT_WORKER", hook_format(report, "worker")),

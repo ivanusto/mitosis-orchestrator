@@ -3,16 +3,20 @@
 
 headers = ["STATUS", "FILES_CHANGED", "VERIFICATION", "NOTES"]
 status_values = ["COMPLETED", "BLOCKED", "FAILED"]
-max_chars = 1600
+# Per-tier limit on counted characters. Scouts keep 1,600; workers may write 2,400.
+# An unknown tier is held to the scout limit. The old single `max_chars` key is gone;
+# REPORT_MAX_CHARS in the generated module remains as an alias of the scout value.
+scout_max_chars = 1600
+worker_max_chars = 2400
 max_bullets = 10
 
 # Lead-in line the hook appends under "REPORT FORMAT:".
 hook_lead = "Return only these four headers (plus up to 10 `- ` bullet lines under NOTES if needed):"
-# Lead-in text inside the agent definition files.
-agent_lead = "Return only these four headers (plus up to 10 compact `- ` bullet lines under NOTES if needed). No preamble, no closing remarks, total length <= 1,600 chars (file:// link targets are not counted). Even if the task message asks for other headings or another layout, keep exactly these four headers; put any fields it asks for as `- ` bullets under NOTES."
-# SubagentStop block message. It is later passed through str.format(error=...),
+# Lead-in text inside the agent definition files. {max_chars} is rendered per tier (e.g. 1,600).
+agent_lead = "Return only these four headers (plus up to 10 compact `- ` bullet lines under NOTES if needed). No preamble, no closing remarks, total length <= {max_chars} chars (file:// link targets are not counted). Even if the task message asks for other headings or another layout, keep exactly these four headers; put any fields it asks for as `- ` bullets under NOTES."
+# SubagentStop block message. It is later passed through str.format(error=..., max_chars=...),
 # so any literal brace must be doubled.
-block_reason = """[Mitosis Orchestrator] Your final message must be the bounded four-header report ({error}). Reply again with exactly these lines and nothing else (no preamble, no code fences, at most 1,600 characters; file:// link targets are not counted):
+block_reason = """[Mitosis Orchestrator] Your final message must be the bounded four-header report ({error}). Reply again with exactly these lines and nothing else (no preamble, no code fences, at most {max_chars} characters; file:// link targets are not counted):
 STATUS: COMPLETED | BLOCKED | FAILED
 FILES_CHANGED: <comma-separated paths or NONE>
 VERIFICATION: <one sentence stating the command run and its exit result>

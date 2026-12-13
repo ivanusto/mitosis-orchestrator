@@ -112,8 +112,8 @@ def scan_new_messages(payload: Dict[str, Any], state: Dict[str, Any]) -> List[Di
                 "model": "flash_lite" if is_scout_meta else "flash",
                 "tier": "flash_lite" if is_scout_meta else "flash",
             })
-        found = _report_problem(content, require_log_uri=not (
-            record.get("type") == SCOUT_TYPE or _record_tier(record) == "flash_lite"))
+        is_scout = record.get("type") == SCOUT_TYPE or _record_tier(record) == "flash_lite"
+        found = _report_problem(content, require_log_uri=not is_scout, scout=is_scout)
         problem = found[1] if found else None
         store_report_problem(record, found)
         status = report_failure_status(content) or ("COMPLETED" if re.search(

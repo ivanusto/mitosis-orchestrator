@@ -54,7 +54,7 @@ WORKER_TYPE = _eo.WORKER_TYPE
 SCOUT_TYPE = _eo.SCOUT_TYPE
 
 SERVER_NAME = "mitosis-mcp-server"
-SERVER_VERSION = "2.8.1"
+SERVER_VERSION = "2.9.0"
 PROTOCOL_VERSION = "2024-11-05"
 
 TOOLS_DEFINITIONS = [
@@ -231,7 +231,7 @@ def execute_subagent_task(
     output = stdout.strip() if stdout else stderr.strip()
 
     # A scout runs in a read-only sandbox and cannot write the log a BLOCKED/FAILED report would cite.
-    val_error = validate_subagent_report(output, require_log_uri=role_type != SCOUT_TYPE)
+    val_error = validate_subagent_report(output, require_log_uri=role_type != SCOUT_TYPE, scout=role_type == SCOUT_TYPE)
     is_error = rc != 0 or bool(val_error)
 
     return {

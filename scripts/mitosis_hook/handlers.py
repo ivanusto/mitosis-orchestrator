@@ -42,7 +42,7 @@ from .guards import (
     command_stays_in_workspace,
     scout_command_is_read_only,
 )
-from .pin_verify import _tail_records
+from .pin_verify import _tail_records, record_hook_model_verdict
 from .models import (
     POLICY_NOTICE,
     _delegation_hint,
@@ -98,6 +98,7 @@ from .state import (
     _peek_state,
     _read_state_file,
     _releases_state_locks,
+    release_state_locks_if_outermost,
     _state_file,
     load_state,
     save_state,
@@ -484,6 +485,84 @@ def unhandled_spawn_tool(payload: Dict[str, Any]) -> Optional[str]:
         return None
 
 
+def _live_primary_model(payload: Dict[str, Any]) -> str:
+    """The primary's live model from a Claude Code hook payload ("" for subagent events or no model).
+
+    Events with agent_id (subagents and Claude Code's internal forks, whose agent_type may be empty)
+    carry that agent's own model and never describe the primary."""
+    if not is_claude_code_payload(payload) or str(payload.get("agent_id") or "").strip():
+        return ""
+    model = payload.get("model")
+    return model.strip() if isinstance(model, str) else ""
+
+
+def _sync_primary_model(payload: Dict[str, Any], state: Dict[str, Any]) -> bool:
+    """Keep state["primary_model"] on the live model; queue a one-time warning for a non-frontier one.
+
+    Mutates `state` and returns True when it changed (the caller saves)."""
+    model = _live_primary_model(payload)
+    if not model or state.get("primary_model") == model:
+        return False
+    state["primary_model"] = model
+    if is_frontier_tier(model):
+        state.pop("primary_warn_pending", None)
+        state.pop("primary_warned_model", None)
+    elif not _env_flag("CLAUDE_MITOSIS_ALLOW_NON_PRIMARY") and state.get("primary_warned_model") != model:
+        state["primary_warn_pending"] = model
+    return True
+
+
+def _take_primary_model_warning(state: Dict[str, Any]) -> str:
+    """The queued non-frontier warning text ("" when none). Marks it as shown."""
+    model = state.pop("primary_warn_pending", None)
+    if not model or _env_flag("CLAUDE_MITOSIS_ALLOW_NON_PRIMARY"):
+        return ""
+    state["primary_warned_model"] = model
+    return (
+        f"[Mitosis Orchestrator] The primary model is now '{model}', not a frontier model. "
+        "Switch back with /model (opus is the default) or set CLAUDE_MITOSIS_ALLOW_NON_PRIMARY=1 to silence this."
+    )
+
+
+def _track_live_model_locked(payload: Dict[str, Any]) -> None:
+    """Lock-free check first; take the state lock only when the primary's live model changed."""
+    model = _live_primary_model(payload)
+    if model and _peek_state(payload).get("primary_model") != model:
+        state = load_state(payload)
+        if _sync_primary_model(payload, state):
+            save_state(payload, state)
+
+
+def _record_subagent_hook_model(payload: Dict[str, Any]) -> None:
+    """Pin evidence from a pinned Claude subagent's own hook events (they carry its model)."""
+    if not is_claude_code_payload(payload) or os.environ.get("CLAUDE_MITOSIS_VERIFY_PIN", "1") == "0":
+        return
+    agent_id = str(payload.get("agent_id") or "").strip().lower()
+    model = payload.get("model")
+    if not agent_id or not isinstance(model, str) or not model.strip():
+        return
+    model = model.strip()
+
+    def _stale(rec: Any) -> bool:
+        return (isinstance(rec, dict) and bool(rec.get("pinned_model")) and rec.get("pin_source") != "transcript"
+                and not (rec.get("pin_source") == "hook-model" and rec.get("actual_model") == model))
+
+    records = _peek_state(payload).get("subagents")
+    if not isinstance(records, dict) or not _stale(records.get(agent_id)):
+        return
+    state = load_state(payload)
+    record = state.get("subagents", {}).get(agent_id)
+    if not _stale(record):
+        return
+    if record_hook_model_verdict(record, record["pinned_model"], model) is False and not record.get("pin_warned"):
+        record["pin_warned"] = True
+        state.setdefault("pin_warnings", []).append(
+            f"[Mitosis Orchestrator] Subagent '{record.get('role') or record.get('type')}' was pinned to "
+            f"{record['pinned_model']} but ran on {record.get('actual_model')}, possibly a model fallback. "
+            "Run scripts/mitosis-doctor.py.")
+    save_state(payload, state)
+
+
 @_releases_state_locks
 def handle_pre_tool_use(payload: Dict[str, Any]) -> Dict[str, Any]:
     tool_name, args = _extract_tool_call(payload)
@@ -496,6 +575,11 @@ def handle_pre_tool_use(payload: Dict[str, Any]) -> Dict[str, Any]:
     # Lock-free read: the dispatch below may call the judge over HTTP (classify_subagent),
     # which must never happen while the state lock is held. Handlers that mutate state call
     # load_state (locking) themselves after classification.
+    # Live primary model and subagent pin evidence may take the state lock to save; drop it again
+    # before classification, so a judge call never runs under the lock, then read the fresh state.
+    _track_live_model_locked(payload)
+    _record_subagent_hook_model(payload)
+    release_state_locks_if_outermost()
     state = _peek_state(payload)
 
     # Circuit breaker, enforce mode only: block retry loops on commands and subagents.
@@ -1081,6 +1165,7 @@ def handle_post_tool_use_failure(payload: Dict[str, Any]) -> Dict[str, Any]:
 def handle_post_tool_use(payload: Dict[str, Any]) -> Dict[str, Any]:
     tool_name, tool_args = _extract_tool_call(payload)
     _observe_claude_failure(tool_name, payload)
+    _record_subagent_hook_model(payload)
     if tool_name == "SubagentHandback":
         # The transcript may not hold this call yet when SubagentStop fires, so keep the report for it.
         agent_id = str(payload.get("agent_id") or "").strip().lower()
@@ -1096,6 +1181,7 @@ def handle_post_tool_use(payload: Dict[str, Any]) -> Dict[str, Any]:
     if payload.get("agent_id") and tool_name not in ("Agent", "Task", "spawn_agent"):
         return {}
     state = load_state(payload)
+    _sync_primary_model(payload, state)
     failed = _tool_failed(tool_name, payload)
     if tool_name in ("invoke_subagent", "Task", "Agent", "spawn_agent", "mitosis_invoke_subagent", "mitosis_scout", "mitosis_worker") and (payload.get("error") or failed):
         pending = state.get("pending_spawns", [])
@@ -1219,7 +1305,12 @@ def handle_stop(payload: Dict[str, Any]) -> Dict[str, Any]:
             return {}
         state = load_state(payload)
         sync_subagents(payload, state)
-        warnings = state.pop("pin_warnings", None)
+        warnings = list(state.pop("pin_warnings", None) or [])
+        if is_claude_code_payload(payload):
+            _sync_primary_model(payload, state)
+            model_warning = _take_primary_model_warning(state)
+            if model_warning:
+                warnings.append(model_warning)
         notice: Dict[str, Any] = {"systemMessage": " ".join(warnings)} if warnings else {}
         active = [cid for cid, m in state.get("subagents", {}).items() if m.get("active_branch")]
         active += [m.get("role", "worker") for m in state.get("pending_spawns", []) if m.get("active_branch")]

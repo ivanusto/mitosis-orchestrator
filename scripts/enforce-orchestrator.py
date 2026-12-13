@@ -186,6 +186,8 @@ from mitosis_hook.report import (  # noqa: F401,E402
     MAX_REPORT_BULLET_LINES,
     MAX_SUBAGENT_REPORT_CHARS,
     REPORT_BLOCK_REASON,
+    report_block_reason,
+    report_max_chars,
     REPORT_BULLET_RE,
     REPORT_FENCE_RE,
     REPORT_FORMAT_HEADER,
