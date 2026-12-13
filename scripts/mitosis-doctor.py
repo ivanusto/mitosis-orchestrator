@@ -1073,12 +1073,17 @@ def check_claude(ctx: Ctx, live: bool) -> None:
     else:
         ctx.add(p, "files", UNKNOWN, "no install path to inspect")
     states = []
+    edit_diff = os.environ.get("CLAUDE_CODE_BASH_EDIT_DIFF")
+    edit_diff_from = "the environment" if edit_diff is not None else ""
     for name in ("settings.json", "settings.local.json"):
         sdata, serr = load_json(cdir / name)
         if serr == "unreadable":
             states.append("unreadable")
         elif serr is None:
             states.append(dig(sdata, "enabledPlugins", PLUGIN_KEY))
+            value = dig(sdata, "env", "CLAUDE_CODE_BASH_EDIT_DIFF")
+            if isinstance(value, (str, int)) and not isinstance(value, bool):
+                edit_diff, edit_diff_from = str(value), "~/.claude/%s" % name
     if any(s is False for s in states):
         ctx.add(p, "enabled", FAIL, "enabledPlugins sets `%s` to false in the user settings" % PLUGIN_KEY)
     elif "unreadable" in states:
@@ -1087,10 +1092,23 @@ def check_claude(ctx: Ctx, live: bool) -> None:
         ctx.add(p, "enabled", OK, "enabledPlugins has `%s` = true" % PLUGIN_KEY)
     else:
         ctx.add(p, "enabled", UNKNOWN, "not set in user settings; project or managed settings are not inspected")
+    check_bash_edit_diff(ctx, edit_diff, edit_diff_from)
     offline_probe(ctx, p, root)
     check_heartbeat(ctx, p, version)
     if live:
         run_live(ctx)
+
+
+def check_bash_edit_diff(ctx: Ctx, value: Optional[str], source: str) -> None:
+    """Informational: Bash edits count toward the direct-edit budget only when Claude Code sends bashEditDiff."""
+    if value is not None and value.strip().lower() not in ("", "0", "false", "no", "off"):
+        ctx.add("claude", "fastpath.bash_edits", OK,
+                "Bash edits count toward the direct-edit budget (CLAUDE_CODE_BASH_EDIT_DIFF set in %s)" % source)
+    else:
+        ctx.add("claude", "fastpath.bash_edits", OK,
+                "info: files edited through Bash are not counted toward the direct-edit budget. Claude Code reports them "
+                "(bashEditDiff) only with CLAUDE_CODE_BASH_EDIT_DIFF=1, an undocumented switch; set it under `env` in "
+                "~/.claude/settings.json to count them")
 
 
 def run_live(ctx: Ctx) -> None:

@@ -176,7 +176,7 @@ Mitosis Orchestrator 在三大平台都支援尖端推理模型擔任主核，�
 ```bash
 git clone https://github.com/ivanusto/mitosis-orchestrator.git ~/mitosis-orchestrator
 agy plugin install ~/mitosis-orchestrator
-agy plugin list            # mitosis-orchestrator (enabled, 2.9.1)
+agy plugin list            # mitosis-orchestrator (enabled, 2.9.2)
 ```
 
 也可以直接 clone 到全域外掛目錄，`agy` 會自動載入該目錄下的每個外掛：
@@ -272,7 +272,7 @@ Codex 0.163（multi-agent v2）在 hook payload 裡把代理工具命名為 `col
 | `PreToolUse` · `run_workflow` | 攔截工作流腳本中未明確指定子代理模型層級的呼叫。 |
 | `PreToolUse` · `define_subagent` | 強制 `enable_subagent_tools=false`，防止子代理無限巢狀衍生。 |
 | `PreToolUse` · **情境整潔守衛 (Context Hygiene)** | 攔截主代理直接讀取超過 16 KiB 的 `.log` 或 `transcript.jsonl` 原始大檔（小檔放行），改由偵察子代理切片摘要。 |
-| `PreToolUse` · **快捷修改預算 (Fast-Path Budget)** | 限制主代理單回合直接修改工作區檔案上限 `3` 個（`*_MITOSIS_MAX_DIRECT_EDITS` 可調），並標記主代理在同回合直接修改檔案後執行測試框架。模式由 `*_MITOSIS_FASTPATH_MODE` 決定：`advise`（預設）不阻擋，每種情況每回合只附一則簡短建議；`enforce` 恢復與舊版相同的拒絕；`off` 停用預算。agy 自此版本起以使用者回合為單位計算（`invocationNum` 回到 0 時重置）。測試框架偵測會忽略引號內文字、heredoc 內容，以及 `grep`、`git`、`cat` 等命令。 |
+| `PreToolUse` · **快捷修改預算 (Fast-Path Budget)** | 限制主代理單回合直接修改工作區檔案上限 `3` 個（`*_MITOSIS_MAX_DIRECT_EDITS` 可調），並標記主代理在同回合直接修改檔案後執行測試框架。模式由 `*_MITOSIS_FASTPATH_MODE` 決定：`advise`（預設）不阻擋，每種情況每回合只附一則簡短建議；`enforce` 恢復與舊版相同的拒絕；`off` 停用預算。agy 自此版本起以使用者回合為單位計算（`invocationNum` 回到 0 時重置）。測試框架偵測會忽略引號內文字、heredoc 內容，以及 `grep`、`git`、`cat` 等命令。 Claude Code 上，主代理透過 `Bash` 修改、新增或刪除的檔案也會計入，前提是 Claude Code 在 `bashEditDiff` 回報這些檔案；只有設定 `CLAUDE_CODE_BASH_EDIT_DIFF=1`（未公開的開關，可寫在 `~/.claude/settings.json` 的 `env`）時才會回報。建置與工具產物（`__pycache__`、`build`、`dist`、`node_modules`、`.git`、`*.log` 等）與工作區外的路徑不計。指令已經執行，所以只會提出建議；`enforce` 模式下，之後的直接修改會被拒絕（2.9.2）。 |
 | `PreToolUse` · **兩次失敗熔斷器 (Circuit Breaker)** | 同一個使用者回合內連續 `2` 個指令失敗後，由 `*_MITOSIS_CIRCUIT_BREAKER_MODE` 決定：`advise`（預設）在 agy 加一則提醒、不阻擋；`enforce` 拒絕 `run_command`、`Bash` 與子代理派工直到下一回合；`off` 停用。agy 的 PostToolUse 不帶退出碼，所以在下一次模型呼叫時從逐字稿讀取。唯讀指令 exit 0 或 1（例如 `grep` 沒有命中）不計入也不清除連續次數，單獨一句 `test`、`[ ]`、`command -v` 或 `which` 這類提問也一樣。在 agy 上，子代理呼叫同樣不計入也不清除，因為 agy 只回報派工已被接受。agy 子代理內不執行 hook，所以 worker 自己的測試循環不計入。**Claude Code 與 Codex 從未計入真實失敗**，因為它們的 payload 沒有計數器讀取的欄位，熔斷器在這兩個平台沒有作用。 |
 | `PreToolUse` · **工作區範圍守衛 (Workspace Guard)** | 選用（`*_MITOSIS_AUTO_ALLOW=1`）：工作區內的檔案讀寫與安全命令自動放行（僅限 Claude Code 與 agy；Codex 會拒絕沒有 `updatedInput` 的放行，因此在 Codex 上守衛只會拒絕）；跨出工作區、提權或危險指令轉為詢問（`ask`；Codex 沒有 `ask`，改為 `deny`）。未啟用時不表態：Claude Code 端回傳 `{}`，沿用使用者原本的權限規則與提示（1.5.0 以前回傳 `allow`，會略過權限提示）。 |
 | `PreToolUse` · `SubagentHandback`（Claude Code auto mode） | auto mode 下 `flash-lite-scout` / `flash-worker` 透過 `SubagentHandback` 交回報告，`SubagentStop` 擋不了這條路徑。不符四標頭格式的報告會以相同理由被拒絕一次，子代理再重交。每個子代理一次的上限與 `SubagentStop` 共用；`CLAUDE_MITOSIS_ENFORCE_REPORT=0` 兩者一併關閉（2.9.1）。 |

@@ -1219,10 +1219,96 @@ def handle_post_tool_use(payload: Dict[str, Any]) -> Dict[str, Any]:
     if tool_name in BREAKER_TOOLS:
         _breaker_track(tool_name, tool_args, payload, state)
 
+    edit_note = ""
+    if tool_name == "Bash" and is_claude_code_payload(payload) and not failed:
+        edit_note = _bash_edit_budget(payload, state)
+
     save_state(payload, state)
-    if escalation_note:
-        return {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": escalation_note}}
+    note = "\n\n".join(n for n in (escalation_note, edit_note) if n)
+    if note:
+        return {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": note}}
     return {}
+
+
+# Build and tool output that a command writes as a side effect: never counted as a direct edit.
+BASH_EDIT_SKIP_DIRS = frozenset((
+    "__pycache__", ".git", ".hg", ".svn", "node_modules", ".pytest_cache", ".mypy_cache", ".ruff_cache",
+    ".tox", ".nox", ".venv", "venv", ".eggs", "build", "dist", "target", ".next", ".nuxt", ".gradle",
+    "htmlcov", ".cache", ".turbo", ".parcel-cache", "coverage",
+))
+BASH_EDIT_SKIP_SUFFIXES = (".pyc", ".pyo", ".o", ".obj", ".class", ".log", ".tmp", ".swp", ".swo", "~")
+BASH_EDIT_SKIP_NAMES = frozenset((".coverage", ".DS_Store", "Thumbs.db"))
+BASH_EDIT_MAX_PATHS = 200
+
+
+def bash_edit_paths(payload: Dict[str, Any]) -> List[str]:
+    """Workspace files a Claude Code Bash call changed, created or deleted, from tool_response.bashEditDiff.
+
+    Claude Code sends bashEditDiff only when the host asks for it (CLAUDE_CODE_BASH_EDIT_DIFF=1). Only paths
+    are read, never the hunks. Paths outside the workspace and build or tool output are left out."""
+    response = payload.get("tool_response")
+    diff = response.get("bashEditDiff") if isinstance(response, dict) else None
+    if not isinstance(diff, dict):
+        return []
+    raw: List[Any] = []
+    for key in ("changedFiles", "createdFiles", "deletedFiles"):
+        value = diff.get(key)
+        if isinstance(value, list):
+            raw.extend(value)
+    files = diff.get("files")
+    if isinstance(files, list):
+        raw.extend(f.get("filePath") for f in files if isinstance(f, dict))
+    roots: List[Path] = []
+    for base in (payload.get("cwd"), os.environ.get("CLAUDE_PROJECT_DIR")):
+        if isinstance(base, str) and base.strip():
+            try:
+                roots.append(Path(os.path.expanduser(base)).resolve())
+            except (OSError, ValueError):
+                pass
+    out: List[str] = []
+    for item in raw:
+        if not isinstance(item, str) or not item.strip() or len(out) >= BASH_EDIT_MAX_PATHS:
+            continue
+        try:
+            path = Path(os.path.expanduser(item)).resolve()
+        except (OSError, ValueError):
+            continue
+        if not path.is_absolute() or not _within_roots(str(path), roots):
+            continue
+        parts = path.parts
+        if any(part in BASH_EDIT_SKIP_DIRS or part.endswith(".egg-info") for part in parts[:-1]):
+            continue
+        if path.name in BASH_EDIT_SKIP_NAMES or path.name.endswith(BASH_EDIT_SKIP_SUFFIXES):
+            continue
+        text = str(path)
+        if text not in out:
+            out.append(text)
+    return out
+
+
+def _bash_edit_budget(payload: Dict[str, Any], state: Dict[str, Any]) -> str:
+    """Count files the primary's Bash call edited toward the direct-edit budget. The command already ran,
+    so this only advises; in enforce mode later direct edits are denied as the budget is spent."""
+    mode = _fastpath_mode()
+    if mode == "off":
+        return ""
+    paths = bash_edit_paths(payload)
+    edited: List[str] = state.setdefault("turn_edited_files", [])
+    new = [p for p in paths if p not in edited]
+    if not new:
+        return ""
+    edited.extend(new)
+    max_edits = _max_direct_edits()
+    if len(edited) <= max_edits:
+        return ""
+    if mode == "enforce":
+        return _queue_advice(payload, state, "edit_limit", (
+            f"[Mitosis Orchestrator] Direct workspace edit limit ({max_edits} files per turn) exceeded by a Bash "
+            f"command. Further direct edits this turn are denied. Delegate the remaining changes to "
+            f"{_delegation_hint(payload, 'flash')}."
+        )) or ""
+    return _fastpath_advice(payload, state, "edit_limit",
+                            f"more than {max_edits} files were edited directly this turn, Bash edits included") or ""
 
 
 def _claude_escalate(state: Dict[str, Any], payload: Dict[str, Any]) -> str:

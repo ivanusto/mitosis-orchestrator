@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.9.2 - 2026-12-13
+
+Files the Claude Code primary edits through Bash count toward the direct-edit budget. Verified on Claude Code 2.1.346.
+
+**After updating.** On Claude Code, start a new session. To have Bash edits counted, set `CLAUDE_CODE_BASH_EDIT_DIFF=1` under `env` in `~/.claude/settings.json` (see below). On Codex, run `codex plugin add mitosis-orchestrator@mitosis-orchestrator` and accept the hook review. On agy, start a new session.
+
+### Added
+- Claude Code fast-path budget: `PostToolUse` reads `tool_response.bashEditDiff` of the primary's `Bash` calls. Files it lists as changed, created or deleted join the turn's direct-edit count (`turn_edited_files`), so `sed -i`, `printf >` or a script that rewrites files is counted like `Edit` and `Write`. Only paths are read, never the hunks. Paths outside the workspace (`cwd`, `CLAUDE_PROJECT_DIR`) and build or tool output (`__pycache__`, `build`, `dist`, `node_modules`, `.git`, `*.egg-info`, `*.pyc`, `*.log` and similar) are left out. The command has already run, so going over the limit only adds the advice note (once per turn); in `enforce` mode the note says so and later direct edits that turn are denied. Subagent Bash calls are not counted. A failed Bash call is not counted.
+- Doctor row `claude.fastpath.bash_edits` (info, never a warning): says whether Bash edits are counted.
+
+### Compatibility
+- Claude Code 2.1.346 sends `bashEditDiff` only when the host asks for it: with `CLAUDE_CODE_BASH_EDIT_DIFF=1` (undocumented) every primary Bash call carried it, without it none of 19 primary Bash calls did. Two subagent Bash calls carried it anyway (`__pycache__` files only). The model does not see the diff: the tool result stays the command output, and the diff is stored only in the transcript's `toolUseResult`.
+
 ## 2.9.1 - 2026-12-13
 
 Report checks now cover auto mode, and the heartbeat survives sessions that still run older hooks. Verified on Claude Code 2.1.346.
