@@ -97,9 +97,9 @@ Mitosis Orchestrator 在三大平台都支援尖端推理模型擔任主核，�
 
 | 模型廠商 | 支援作為主代理的尖端模型 (Primary Orchestrator) | 自動攔截的輕量級模型 (Small-Tier Filter) |
 | :--- | :--- | :--- |
-| **OpenAI** (Codex CLI / API) | **`gpt-6.2-sol`**、`gpt-6.2-astra`、`gpt-6.1-sol`、**`gpt-5.6-sol`**、`gpt-5.6-terra`、`gpt-6.1-terra`、`gpt-6-astra`、`o1`、`o3`、`o4` | `gpt-5.6-luna`、`gpt-6-luna`、`gpt-5.4-mini`、`o4-mini`、`o3-mini`、`gpt-4.1-mini` |
+| **OpenAI** (Codex CLI / API) | **`gpt-6.2-sol`**、`gpt-6.2-astra`、`gpt-6.3-astra`、`gpt-6.1-sol`、**`gpt-5.6-sol`**、`gpt-5.6-terra`、`gpt-6.1-terra`、`gpt-6-astra`、`o1`、`o3`、`o4` | `gpt-5.6-luna`、`gpt-6-luna`、`gpt-5.4-mini`、`o4-mini`、`o3-mini`、`gpt-4.1-mini` |
 | **Anthropic** (Claude Code) | **`fable`**（Claude Fable 5.2）、**`opus`**（Claude Opus 5.5）、`sonnet`（Claude Sonnet 5.5） | `haiku`（Claude Haiku 5.5、`claude-haiku-*`） |
-| **Google Gemini** (Antigravity `agy`) | `Gemini 4 Argon (High / Medium)`、`Gemini 4 Carbon (High / Medium)`（agy 1.5.5 以上，僅限 ADC 登入）、`Gemini 4 Neon (Low / Medium / High / XHigh)`（agy 1.5.11 以上）、`Gemini 4 Hydrogen (High / XHigh)`（預設 High）、`Orchestrator (Neon / Carbon / Argon)`（agy 1.5.7 以上）、`Gemini Pro`、`Gemini Ultra` | `gemini-3-flash`、`gemini-flash-lite`、`gemini-nano`、`Gemini 4 Hydrogen (Low / Medium)` |
+| **Google Gemini** (Antigravity `agy`) | `Gemini 4 Hydrogen (High / XHigh)`（預設 High）、`Gemini 4 Carbon (High / Medium)`（agy 1.5.5 以上，僅限 ADC 登入）、`Gemini 4 Neon (Low / Medium / High / XHigh)`（agy 1.5.11 以上）、`Gemini 4 Argon (High / Medium)`（仍可辨識；agy 1.5.30 的 `agy models` 已不再列出）、`Orchestrator (Neon / Carbon / Argon)`（agy 1.5.7 以上）、`Gemini Pro`、`Gemini Ultra` | `gemini-3-flash`、`gemini-flash-lite`、`gemini-nano`、`Gemini 4 Hydrogen (Low / Medium)` |
 | **xAI** | `Grok 3`、`Grok 4`、`grok-3`、`grok-4`、`grok-3-thinking` | `grok-3-mini`、`grok-3-mini-fast` |
 | **DeepSeek** | `DeepSeek-R1`、`DeepSeek-V3`、`deepseek-reasoner`、`deepseek-chat` | `deepseek-lite` |
 | **Alibaba Qwen** | `Qwen Max`、`Qwen Plus`、`Qwen 2.5 / 3`、`QwQ`（`qwq-32b`） | `qwen-lite`、`qwen-vl-lite` |
@@ -162,13 +162,13 @@ Mitosis Orchestrator 在三大平台都支援尖端推理模型擔任主核，�
 
 | 平台 | 已驗證版本 | 驗證日期 | 方式 |
 | --- | --- | --- | --- |
-| Claude Code | 2.1.341 | 2026-12-10 | 以 opus 為主核，做 headless 實跑（內建 Explore 查詢釘定 haiku，另有 flash-lite-scout）與互動式背景代理實跑（flash-worker 與網路研究型 Explore，皆釘定 sonnet） |
-| Codex CLI | 0.175.0 | 2026-12-10 | 使用正式安裝的外掛（CLI 由 0.172.0 升級，未重新審查 hook），gpt-6.2-sol 為主核，派出一個 explorer 與一個 worker；worker 透過 shell 執行 apply_patch |
-| agy | 1.5.27 | 2026-12-10 | 在隔離的 HOME 中以 gemini-4-hydrogen-high 為主核做 headless /orchestrate 實跑：一次失敗的指令、一個偵察子代理、對它的唯讀追問與改檔追問，以及一個執行子代理 |
+| Claude Code | 2.1.346 | 2026-12-13 | 以 opus 為主核，在 auto mode 下做 headless 實跑（內建 Explore、flash-lite-scout 與 flash-worker），以及互動式 auto mode 實跑（背景代理 flash-worker 與網路研究型 Explore），之後在工作階段中途以 /model 切換到 haiku |
+| Codex CLI | 0.177.4 | 2026-12-13 | 使用正式安裝的外掛（CLI 由 0.175.0 升級，未重新審查 hook）：gpt-6.2-sol 為主核派出 explorer 與 worker、一次在參數中覆寫模型與推理等級的派工、以 gpt-6.3-astra 為主核，以及 gpt-6.2-sol 在 ultra 推理等級下執行；另在沒有角色檔的隔離 CODEX_HOME 實跑 |
+| agy | 1.5.30 | 2026-12-13 | 在隔離的 HOME 中以 gemini-4-hydrogen-high 為主核做 headless /orchestrate 實跑：一次失敗的指令、一個偵察子代理、對它的改檔追問，以及一個執行子代理 |
 
-- Claude Code：與 2.1.332 相比，payload 欄位只在 Agent 的 PostToolUse `tool_response` 多了 `toolsUsedLine`（字串）與 `adviceNotes`（清單）兩個欄位，本外掛都不讀取。同步與背景代理的 `resolvedModel` 全部與釘定相符；Stop 與 SubagentStop 的 `background_tasks` 項目帶有 `agent_type` 與 `description`。2.1.335 新增 `Interrupt` hook 事件，本外掛沒有註冊。在 headless 的 `acceptEdits` 模式下，主核的 `python3 ...` Bash 呼叫會被 Claude Code 自己保留待核准（本外掛不表態），腳本化實跑要加 `Bash(python3 *)` 這類允許規則；自 2.1.340 起 `mv` 也需要。
-- Codex CLI：CLI 由 0.172.0 升級到 0.175.0 後沿用原本的 hook 核准：所有 hook 都執行（`Completed`），不需重新審查；`tests/codex_trust_oracle.py` 在 0.175 全數通過，因此 doctor 把 0.175 視為已驗證。explorer 實際跑 `gpt-6-luna`、worker 實際跑 `gpt-6.1-terra`（pin_verified），兩份報告都通過。自 0.175 起，透過 shell 執行的 `apply_patch` 會觸發兩次 hook：一次是 `Bash`，一次是 `apply_patch`，後者多了 `parent_tool_use_id`、`tool_target_is_remote` 與 `workspace_cwd` 三個欄位。直接改檔預算以檔案路徑計數且不計 `Bash`，因此不會重複計算，主核透過 shell 改檔現在也會納入預算。所有釘定模型仍是 `multi_agent_version` v2，V3 的工具（`stop_agent`、worker 以 `send_message` 回報）沒有用到。0.175 廢止 `-c`／`--config`，本外掛沒有使用。GPT-6.2 只有 Astra（`gpt-6.2-astra`）與 Sol（`gpt-6.2-sol`）；執行子代理維持 `gpt-6.1-terra`、偵察子代理維持 `gpt-6-luna`。6.2 的 API 拒絕推理等級 `none`；本外掛只釘定 `low` 與 `medium`。子代理 rollout 的第一個 `turn_context` 記錄主核模型、最後一個記錄釘定模型，釘定驗證讀的是最後一個。
-- agy：現在每個事件都帶 `rootConversationId`，PostToolUse 帶 `result`（1.5.22），例如失敗指令為 `Command exited with code 3.`，因此斷路器在 PostToolUse 當下就計入失敗，不必等逐字稿寫入。子代理內仍不執行 hook，無法驗證子代理實際使用的模型。PreToolUse 對 `send_message` 回傳 `deny` 在 headless 模式確實生效（`tool call denied by pre-tool hook`）：對偵察子代理送出改檔追問會被擋下，唯讀追問則放行。自 1.5.25 起，使用者或工作區的 PreToolUse hook 執行失敗或回傳無法辨識的決定時會放行，閘門必須以 exit 0 輸出 `{"decision": "deny"}`；本外掛原本就這樣回應，且每個 hook 指令都以 `exit 0` 結尾，空的 `{}` 不再被視為拒絕。1.5.27 也開始對沒有靜態權限資源的工具執行 `deny`，較早版本可能會放行。新的 `update_steps` 工具直接放行。`flash` 與 `flash_lite` 層級由伺服器端解析，看不到實際模型。print 模式下，子代理寫入實際路徑不在 `/tmp` 下的檔案，即使有 `--mode accept-edits` 也會被軟拒絕；headless 實跑需要 `command(python3)` 這類權限規則。
+- Claude Code：自 2.1.345 起，每個 PreToolUse、PostToolUse、Stop 與 SubagentStop payload 都帶 `model`、`effort` 與 `context_window`。子代理事件帶的是子代理自己的模型，2.9 拿它當釘定證據（`pin_source: hook-model`；逐字稿的判定仍優先）。headless 實跑的 SessionStart 沒有 `model`（一直都沒有），所以 2.9 以前那裡記不到主核模型；2.9 改從這些事件追蹤主核的即時模型，也會跟上 `/model` 切換與 Claude Code 的自動降級（Fable 5.2 降為 5.1、Opus 5.5 降為 Opus 5），主核變成非尖端模型時提醒一次。auto mode 自 2.1.345 起不採用 skill、command 與 agent hook 的核准，但外掛 hook 仍有效；`updatedInput` 釘定照常生效，每個代理的 `resolvedModel` 都相符。Bash 的 PostToolUse 新增 `bashEditDiff`（指令寫入的檔案，包含 `__pycache__` 這類建置產物）、`interrupted`、`isImage` 與 `noOutputExpected`；本外掛不把 `bashEditDiff` 計入直接改檔預算。互動模式的 `/model` 也會把模型存成新工作階段的預設值。
+- Codex CLI：自 0.176 起，`spawn_agent` 接受 `model`、`reasoning_effort` 與 `fork_turns`（預設 `all`，或 `none`），並新增列出可選模型的 `list_agent_models` 工具。只有 `fork_turns` 為 `none` 時才接受覆寫；完整歷史分叉會沿用主核的模型與推理等級。有 `setup-codex.py` 寫入的角色檔時，角色檔優先：要求 gpt-6.2-sol、high 的派工實際跑 gpt-6-luna、low。沒有角色檔時，每個子代理都跑主核的模型，而 2.8.1 仍回報已釘定；2.9 在 Codex 接受的情況下（覆寫，或任何 `fork_turns` 為 `none` 的派工）直接在派工參數寫入釘定值，其他情況則說明角色檔不存在。推理等級 `ultra` 下，主核未經要求就透過 `spawn_agent` 派工，三個子代理都有釘定。gpt-6.3-astra（0.177.3 起的內建預設模型）可當主核，判定為尖端模型。CLI 升級沿用原本的 hook 核准，`tests/codex_trust_oracle.py` 在 0.177 全數通過，因此 doctor 把 0.177 視為已驗證。
+- agy：payload 形狀與 1.5.27 相同。1.5.30 修正一個回歸：PreToolUse hook 以 exit 0 回傳沒有 `decision` 的 JSON（例如 `{}`）時會擋下工具；本外掛的 PreToolUse 一律回傳明確的 `decision`（放行為 `allow`，阻擋為 `deny`），因此不受影響。對偵察子代理的改檔追問被擋下，其他工具都放行。`agy models` 已不列出 Gemini 4 Argon（只剩 Orchestrator (Argon)）；Argon 仍判定為尖端模型。
 <!-- END GENERATED: compat -->
 
 ### 平台一：Google Antigravity (`agy` 1.4 以上)
@@ -176,7 +176,7 @@ Mitosis Orchestrator 在三大平台都支援尖端推理模型擔任主核，�
 ```bash
 git clone https://github.com/ivanusto/mitosis-orchestrator.git ~/mitosis-orchestrator
 agy plugin install ~/mitosis-orchestrator
-agy plugin list            # mitosis-orchestrator (enabled, 2.8.1)
+agy plugin list            # mitosis-orchestrator (enabled, 2.9.0)
 ```
 
 也可以直接 clone 到全域外掛目錄，`agy` 會自動載入該目錄下的每個外掛：
@@ -232,6 +232,12 @@ MCP server 執行偵察子代理時使用 `--sandbox read-only`，執行子代�
 
 **退回先前的模型。** 預設現在是 `gpt-6.1-terra`（執行）與 `gpt-6-luna`（偵察）。這兩者與先前那組之間，尚未量測過品質或成本的比較。要退回先前那組，請執行 `CODEX_MITOSIS_WORKER_MODEL=gpt-5.6-terra CODEX_MITOSIS_SCOUT_MODEL=gpt-5.6-luna python3 scripts/setup-codex.py`，並在 Codex 執行的環境中保持這兩個變數已匯出。否則 hook 會預期 6.x 模型，並對每個子代理回報釘定不符。
 
+**最新模型與 `ultra` 等級（2.9.0）。** Codex 預設主核仍是 `gpt-6.2-sol`。`gpt-6.3-astra`（GPT-6.3 Astra，Codex 0.177.3 以上的內建預設模型）列為能力最高的選項；每百萬 token 牌價為輸入 8、快取輸入 0.40、輸出 40，是 `gpt-6.2-sol`（2 / 0.10 / 10）牌價的四倍。它支援 low、medium、high、xhigh、max、ultra 等推理等級，另有新的 `persistent` 等級（24 小時時間預算，Codex 在 Bedrock 與 Vertex AI 上會隱藏；本次未測試）。本外掛把它歸類為尖端模型，以它為主核時，explorer 被釘定為 `gpt-6-luna`。在 Codex 0.177.4 上以 `gpt-6.2-sol` 搭配 `ultra`（「最大推理並自動委派任務」）執行，主核在沒有被要求的情況下，經由 `spawn_agent` 自行派出 2 個 worker 與 1 個 explorer，三者都被本外掛釘定（`gpt-6.1-terra`、`gpt-6-luna`）。
+
+**spawn 覆寫（2.9.0）。** 自 0.176 起，`spawn_agent` 接受 `model`、`reasoning_effort` 與 `fork_turns`（預設 `all`，或 `none`；僅在 `none` 時允許覆寫），並新增 `list_agent_models` 工具。實測：使用 `scripts/setup-codex.py` 安裝的角色檔時，以角色檔為準（主核要求 `gpt-6.2-sol`／`high`，實際得到 `gpt-6-luna`／`low`）。沒有角色檔（只裝外掛）時，子代理沿用主核的模型。2.9.0 只要 Codex 接受（主核自帶覆寫，或任何 `fork_turns` 為 `none` 的派工），就把釘定的模型與推理等級寫進派工參數，沒有角色檔也能釘定。完整歷史分叉不接受覆寫，仍要靠角色檔；角色檔不存在時，hook 訊息會說明子代理會沿用主核的模型，doctor 也會對缺少的角色檔回報 FAIL。
+
+**Codex 上的 hook 為失效放行（fail-open）。** 每個 Codex hook 指令都以 `|| exit 0` 結尾，因此機器沒有 Python（或 hook 當掉）時，Codex 仍會執行工具，守衛會無聲失效。這是刻意的決定。Codex 的單一 hook `onFailure: block` 曾被評估但不採用，因為在沒有 Python 的機器上會擋下每一次工具呼叫。doctor 2.9 新增 `hooks.python` WARN 項目，讓這種情況看得見。
+
 ### 外掛 hook（Codex 0.128 以上）
 
 Codex 也可以把 hook 當成外掛載入：
@@ -283,7 +289,7 @@ Codex 0.163（multi-agent v2）在 hook payload 裡把代理工具命名為 `col
 - 2.3 起背景 `Agent` 啟動（`{"isAsync": true, "agentId": ...}`）也會被登記，因此 `SendMessage` 的偵察者防護看得到它們。
 
 ### 2. 有界四標頭子代理回報合約 (Bounded 4-Header Report Contract)
-所有偵察與執行子代理都採用極簡四標頭格式回報（總長 ≤ 1,600 字元，`file://` 連結目標不計入、`NOTES:` 下最多 10 行清單，執行者在狀態為 `BLOCKED` 或 `FAILED` 時必須附 `file://.../*.log` 日誌連結；偵察者是唯讀的，無法寫日誌，所以它宣告的 `BLOCKED` 或 `FAILED` 不需要連結也會被接受）：
+所有偵察與執行子代理都採用極簡四標頭格式回報（總長 ≤ 偵察子代理 1,600 字元、執行子代理 2,400 字元，`file://` 連結目標不計入、`NOTES:` 下最多 10 行清單，執行者在狀態為 `BLOCKED` 或 `FAILED` 時必須附 `file://.../*.log` 日誌連結；偵察者是唯讀的，無法寫日誌，所以它宣告的 `BLOCKED` 或 `FAILED` 不需要連結也會被接受）：
 
 <!-- BEGIN GENERATED: report-format -->
 ```markdown
@@ -306,7 +312,7 @@ NOTES: <一句話說明發現，或最多 10 行 `- ` 清單；若 BLOCKED/FAILE
 
 | 層級 | Google Antigravity (`agy`) | Anthropic Claude Code | OpenAI Codex CLI | 角色定位與職責範圍 |
 | :--- | :--- | :--- | :--- | :--- |
-| **主核架構師 (Master Nucleus)** | **`Gemini 4 Hydrogen (High)`**（預設）/ `Gemini 4 Neon (High)` / `Gemini 4 Argon (High/Medium)` / `Gemini 4 Carbon (High/Medium)`（僅限 ADC 登入）/ 尖端模型 | `fable` / `opus` / `sonnet` | **`gpt-6.2-sol`** / `gpt-6.2-astra` / `gpt-6.1-sol` / `gpt-5.6-sol` / `o3` | 系統架構設計、多步驟任務拆解、跨模組重構、複雜邏輯與資安把關、向使用者釐清需求與最終彙整。 |
+| **主核架構師 (Master Nucleus)** | **`Gemini 4 Hydrogen (High)`**（預設）/ `Gemini 4 Neon (High)` / `Gemini 4 Carbon (High/Medium)`（僅限 ADC 登入）/ `Gemini 4 Argon (High/Medium，仍可辨識)`/ 尖端模型 | `fable` / `opus` / `sonnet` | **`gpt-6.2-sol`** / `gpt-6.2-astra` / `gpt-6.3-astra` / `gpt-6.1-sol` / `gpt-5.6-sol` / `o3` | 系統架構設計、多步驟任務拆解、跨模組重構、複雜邏輯與資安把關、向使用者釐清需求與最終彙整。 |
 | **執行子代理 (Worker)** | `flash` via [`flash-worker`](./agents/flash-worker/agent.md) | `sonnet` via [`mitosis-orchestrator:flash-worker`](./claude-agents/flash-worker.md) | **`gpt-6.1-terra`** via [`worker`](./codex-agents/worker.toml) / [`flash-worker`](./codex-agents/flash-worker.toml) 或 `--profile mitosis-worker` | 跨檔案探索、呼叫圖追蹤、撰寫與執行單元/整合測試、允許清單內的局部修改（`workspace-write`）。 |
 | **偵察子代理 (Scout)** | `flash_lite` via [`flash-lite-scout`](./agents/flash-lite-scout/agent.md) | `haiku` via [`mitosis-orchestrator:flash-lite-scout`](./claude-agents/flash-lite-scout.md) | **`gpt-6-luna`** via [`explorer`](./codex-agents/explorer.toml) / [`flash-lite-scout`](./codex-agents/flash-lite-scout.toml) 或 `--profile mitosis-scout` | 快速檔案與符號查找、`grep`/`glob` 搜尋、`git status`/`git log` 檢查、Log 切片檢視與輕量摘要（`read-only`）。agy 1.5 起偵察子代理只有 `read_file`（沒有搜尋、列目錄與 shell 工具），請給它確切路徑，搜尋與 git 檢查交給 worker。 |
 

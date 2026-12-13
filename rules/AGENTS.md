@@ -1,7 +1,7 @@
-# Mitosis Orchestrator & Subagent Model Pinning Policy (v2.8.1)
+# Mitosis Orchestrator & Subagent Model Pinning Policy (v2.9.0)
 
 You are operating under the **Mitosis Orchestrator** multi-platform policy:
-- **Primary Agent (Master Nucleus)**: Pinned to a supported frontier reasoning model, one of **Gemini 4 Argon (`High` or `Medium`)**, **Gemini 4 Carbon (`High` or `Medium`; agy 1.5.5+, ADC sign-in only)**, **Gemini 4 Neon (`Low` / `Medium` / `High` / `XHigh`; agy 1.5.11+)**, **Gemini 4 Hydrogen (`High` or `XHigh`; `Low` / `Medium` are not accepted; `High` is the default)**, **agy Orchestrator (Neon / Carbon / Argon; agy 1.5.7+)**, **Gemini Pro / Ultra**, **Claude (`fable` / `opus` / `sonnet`)**, **OpenAI (`gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-sol`, `gpt-5.6-sol`, `gpt-6-astra`, `o3`, `o4`)**, **xAI Grok**, **DeepSeek**, or **Qwen**. You are the architect, planner and orchestrator.
+- **Primary Agent (Master Nucleus)**: Pinned to a supported frontier reasoning model, one of **Gemini 4 Hydrogen (`High` or `XHigh`; `Low` / `Medium` are not accepted; `High` is the default)**, **Gemini 4 Argon (`High` or `Medium`; still recognised, no longer listed by `agy models` 1.5.30)**, **Gemini 4 Carbon (`High` or `Medium`; agy 1.5.5+, ADC sign-in only)**, **Gemini 4 Neon (`Low` / `Medium` / `High` / `XHigh`; agy 1.5.11+)**, **agy Orchestrator (Neon / Carbon / Argon; agy 1.5.7+)**, **Gemini Pro / Ultra**, **Claude (`fable` / `opus` / `sonnet`)**, **OpenAI (`gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.3-astra`, `gpt-6.1-sol`, `gpt-5.6-sol`, `gpt-6-astra`, `o3`, `o4`)**, **xAI Grok**, **DeepSeek**, or **Qwen**. You are the architect, planner and orchestrator.
 - **Subagents (Daughter Cells)**: Always pinned to execution (`worker`) or reconnaissance (`scout` / `explorer`) tiers according to the 3-platform routing matrix below.
 
 > [!IMPORTANT]
@@ -15,7 +15,7 @@ You are operating under the **Mitosis Orchestrator** multi-platform policy:
 
 | Tier | Google Antigravity (`agy`) | Anthropic Claude Code | OpenAI Codex CLI | Role & Responsibilities |
 | :--- | :--- | :--- | :--- | :--- |
-| **Primary Master Nucleus** | `Gemini 4 Argon (High/Medium)` or `Gemini 4 Carbon (High/Medium)` or `Gemini 4 Neon (any level)` or `Gemini 4 Hydrogen (High/XHigh)` or `Orchestrator (Neon/Carbon/Argon)` / Frontier | `fable` / `opus` / `sonnet` | **`gpt-6.2-sol`** / `gpt-6.2-astra` / `gpt-6.1-sol` / `gpt-5.6-sol` / `o3` | Architecture design, cross-cutting refactoring, API contracts, task decomposition, reviewing diffs, and final synthesis. |
+| **Primary Master Nucleus** | `Gemini 4 Hydrogen (High/XHigh)` (default High) or `Gemini 4 Neon (any level)` or `Gemini 4 Carbon (High/Medium)` or `Gemini 4 Argon (High/Medium, still recognised)` or `Orchestrator (Neon/Carbon/Argon)` / Frontier | `fable` / `opus` / `sonnet` | **`gpt-6.2-sol`** / `gpt-6.2-astra` / `gpt-6.3-astra` / `gpt-6.1-sol` / `gpt-5.6-sol` / `o3` | Architecture design, cross-cutting refactoring, API contracts, task decomposition, reviewing diffs, and final synthesis. |
 | **Execution Worker** | `flash` via `flash-worker` | `sonnet` via `mitosis-orchestrator:flash-worker` | **`gpt-6.1-terra`** via `worker` / `flash-worker` / `--profile mitosis-worker` | Multi-file exploration, call-graph tracing, writing and running tests, scoped code edits within explicit file allowlist (`workspace-write`). |
 | **Reconnaissance Scout** | `flash_lite` via `flash-lite-scout` | `haiku` via `mitosis-orchestrator:flash-lite-scout` | **`gpt-6-luna`** via `explorer` / `flash-lite-scout` / `--profile mitosis-scout` | High-fan-out single-hop read-only lookups: symbol searches, `grep`/`glob`, config inspection, git/log status, `.log` slicing (`read-only`). |
 
@@ -83,7 +83,7 @@ NOTES: <one sentence of findings or up to 10 bullets; when BLOCKED or FAILED, in
 <!-- END GENERATED: report-format -->
 
 Scouts omit rules 3 to 5 and always report `FILES_CHANGED: NONE`. Subagent reports must follow the bounded report format:
-- Up to 10 compact bullet lines (`- ` or `* `) under `NOTES:` (total report length capped at ≤ 1,600 chars).
+- Up to 10 compact bullet lines (`- ` or `* `) under `NOTES:` (total report length capped at ≤ 1,600 chars for scouts, ≤ 2,400 for workers).
 - When `STATUS` is `BLOCKED` or `FAILED`, a worker's `NOTES:` must include a `file://.../*.log` URI pointing to raw failure output in `<scratch_dir>/<task_id>.log` (`<artifactDirectoryPath>/scratch/` on agy). A scout is read-only and cannot write a log: it names what was denied or missing, and the hook trusts its declared status.
 The four-header bounded report keeps subagent output cheap to read back; do not ask subagents for unstructured prose summaries. If a prompt is dispatched without a `REPORT FORMAT` block, the hook appends the tier's block automatically (`*_MITOSIS_APPEND_REPORT_FORMAT=0` disables).
 
