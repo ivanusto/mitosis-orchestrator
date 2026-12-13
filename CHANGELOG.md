@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.9.0 - 2026-12-13
+
+GPT-6.3 Astra, Codex spawn overrides, the live Claude primary model, per-version heartbeat and a larger worker report limit. Verified on Claude Code 2.1.346, Codex 0.177.4 and agy 1.5.30. Routing rules are unchanged.
+
+**After updating.** On Claude Code, start a new session. On Codex, run `python3 scripts/setup-codex.py` (the worker role text changed) and `codex plugin add mitosis-orchestrator@mitosis-orchestrator`, then accept the hook review in Codex (any plugin file change requires it) and run `python3 scripts/mitosis-doctor.py --platform codex`. On agy, start a new session.
+
+### Added
+- GPT-6.3 Astra (`gpt-6.3-astra`, the bundled default of Codex 0.177.3+) in the model lists of the READMEs, rules and skill. It was already classified as frontier. The default Codex primary stays `gpt-6.2-sol` (a quarter of Astra's list price: 2 / 0.10 / 10 against 8 / 0.40 / 40 per million tokens).
+- Claude Code: the plugin follows the primary's live model from the `model` field that Claude Code 2.1.345+ puts on tool, Stop and SubagentStop events. Headless sessions never had a model at SessionStart, so `primary_model` (used by `CLAUDE_MITOSIS_ESCALATE_PRIMARY`) was empty there; it now also follows `/model` switches and Claude Code's automatic fallback (Fable 5.2 to 5.1, Opus 5.5 to Opus 5). When the primary becomes a non-frontier model, the next Stop shows one warning per model (`CLAUDE_MITOSIS_ALLOW_NON_PRIMARY=1` silences it).
+- Claude Code: a subagent's own events carry its model, which is now pin evidence (`pin_source: hook-model`); a transcript verdict still takes precedence.
+- Heartbeat counters are kept per plugin version (`buckets`, with `first_seen` and `last_seen`; older flat counters become the `pre-2.9` bucket). Doctor reports the installed version's bucket and adds a `heartbeat.cumulative` info row.
+- Doctor `codex.hooks.python`: WARN when neither `python3` nor `python` (nor `py` on Windows) is on PATH.
+
+### Changed
+- **Worker reports may be up to 2,400 characters; scouts keep 1,600.** Measured with the plugin's own validator on real reports: Claude worker reports since 2.8.0 had p90 2,281 and p95 2,579 characters, and 6 of 28 were over 1,600, mostly long NOTES rather than pasted logs; scouts fit (p95 1,232 on Claude, 1,174 on agy). 2,400 clears about three quarters of the past worker `too_long` rejections. `spec/report.toml` now has `scout_max_chars` and `worker_max_chars`; the agent texts and the re-answer message state each tier's own limit. A report from an agent of unknown tier keeps 1,600.
+- **Codex spawn arguments carry the pin when Codex accepts it.** Since 0.176 `spawn_agent` takes `model` and `reasoning_effort`, accepted only with `fork_turns` `none`. The hook now writes the tier's model and effort into any spawn that supplies an override or uses `fork_turns` `none`. Measured: with the role files from `setup-codex.py` the role file already won (a spawn asking for `gpt-6.2-sol` at `high` ran `gpt-6-luna` at `low`); without role files every child ran on the primary's model.
+- Codex escalation note: "escalation to the primary model is implemented on Claude Code only" replaces "Codex has no per-spawn model", which stopped being true in 0.176.
+
+### Fixed
+- Codex: without a role file the hook said "pinned subagent model" for a full-history fork that in fact inherits the primary's model. It now says the role file is missing and to run `setup-codex.py`.
+- Doctor's Codex offline probes expect the pin in the arguments of their `fork_turns` `none` spawns.
+
+### Compatibility
+- Claude Code 2.1.346: `model`, `effort` and `context_window` on PreToolUse, PostToolUse, Stop and SubagentStop. The `updatedInput` pins held in auto mode (which since 2.1.345 ignores approvals from skill, command and agent hooks, not plugin hooks). New Bash `tool_response` keys `bashEditDiff`, `interrupted`, `isImage`, `noOutputExpected`; `bashEditDiff` also lists build artefacts such as `__pycache__`, so it is not counted towards the direct-edit budget.
+- Codex 0.177.4: the CLI upgrade kept the hook approval, `tests/codex_trust_oracle.py` passes, and doctor `CODEX_TRUST_VERIFIED` adds 0.177. At reasoning effort `ultra` the primary delegated on its own through `spawn_agent`, and all three children were pinned. `persistent` was not tested.
+- agy 1.5.30: no payload shape change. Its fix for PreToolUse answers without `decision` (such as `{}`) being read as a denial does not affect the plugin, which always answers with an explicit `decision`. `agy models` no longer lists Gemini 4 Argon; it stays recognised.
+- Codex hooks stay fail-open by decision: a hook that cannot run lets the tool through. `onFailure: block` was not adopted because it would block every tool call on a machine without Python.
+- New fixtures under `tests/fixtures/payloads/{claude/2.1.346,codex/0.177.4,agy/1.5.30}`; `sanitize-payloads.py` keeps the new key names.
+
 ## 2.8.1 - 2026-12-10
 
 Compatibility release: verified on Claude Code 2.1.341, Codex 0.175.0 and agy 1.5.27. No routing or pinning behaviour changes.
