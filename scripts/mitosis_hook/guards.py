@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from .common import ALLOWED_SUBAGENT_MODELS
+from .models import agy_worker_model, model_key
 
 
 AGENT_CALL_RE = re.compile(r"\bagent\s*\(")
@@ -100,6 +101,12 @@ def _agent_call_bodies(script: str) -> List[str]:
     return bodies
 
 
+def _is_agy_worker_model(literal: str) -> bool:
+    """The Gemini Helium worker chosen with AGY_MITOSIS_WORKER_MODEL (id or display label)."""
+    chosen = agy_worker_model()
+    return chosen != "flash" and model_key(literal) == model_key(chosen)
+
+
 def workflow_model_violations(script: str) -> List[str]:
     violations = []
     for n, body in enumerate(_agent_call_bodies(script), 1):
@@ -108,7 +115,7 @@ def workflow_model_violations(script: str) -> List[str]:
             violations.append(f"agent() call #{n} has no model= argument")
             continue
         literal = m.group(1)
-        if literal is not None and literal.strip().lower() not in ALLOWED_SUBAGENT_MODELS:
+        if literal is not None and literal.strip().lower() not in ALLOWED_SUBAGENT_MODELS and not _is_agy_worker_model(literal):
             violations.append(f"agent() call #{n} uses model={literal!r}")
         # A bare identifier (variable) is accepted; it cannot be checked statically.
     return violations

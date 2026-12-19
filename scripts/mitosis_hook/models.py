@@ -81,7 +81,8 @@ def is_frontier_tier(model_name: str) -> bool:
     """True for Argon / Carbon / Neon / Orchestrator / Pro / Ultra / Claude / frontier models; False for Flash, Lite, Mini, Nano, Haiku, Auto or empty.
 
     Gemini 4 Hydrogen is frontier only at High, XHigh / Extra High or with no level
-    (`gemini-4-hydrogen`); its Low and Medium levels are not.
+    (`gemini-4-hydrogen`); its Low and Medium levels are not. Gemini Helium (`gemini-helium-*`,
+    no "4" in the id) is frontier at Medium, High, XHigh or with no level; its Low level is not.
     """
     normalized = (model_name or "").strip().lower()
     if not normalized or normalized in {"auto", "none", "inherit"}:
@@ -96,6 +97,8 @@ def is_frontier_tier(model_name: str) -> bool:
     segments = [seg for seg in re.split(r"[^a-z0-9]+", normalized) if seg]
     if "hydrogen" in segments:
         return not any(seg in {"low", "medium"} for seg in segments)
+    if "helium" in segments:
+        return "low" not in segments
     return any(seg in FRONTIER_SEGMENTS or seg.startswith(FRONTIER_FAMILY_PREFIXES) for seg in segments)
 
 
@@ -111,6 +114,31 @@ def is_orchestrator_executor(model_name: Any) -> bool:
 def model_key(model_name: Any) -> str:
     """Spelling-independent key: 'Gemini 4 Neon (XHigh)' and 'gemini-4-neon-xhigh' compare equal."""
     return "-".join(seg for seg in re.split(r"[^a-z0-9]+", str(model_name or "").lower()) if seg)
+
+
+# agy worker models selectable with AGY_MITOSIS_WORKER_MODEL, keyed by model_key. The value is what
+# the hook writes into invoke_subagent's `Model`, whose enum takes the display label (agy 1.6.1).
+AGY_WORKER_MODELS = {
+    "flash": "flash",
+    "gemini-helium-low": "Gemini Helium (Low)",
+    "gemini-helium-medium": "Gemini Helium (Medium)",
+    "gemini-helium-high": "Gemini Helium (High)",
+}
+
+
+# agy worker definition without a fixed `model`, generated next to flash-worker. An agent definition's
+# `model` wins over invoke_subagent's `Model` in agy 1.6.1, so a Gemini Helium worker must use this type.
+AGY_HELIUM_WORKER_TYPE = "flash-worker-helium"
+
+
+def agy_worker_model() -> str:
+    """`Model` for an agy worker: `flash` unless AGY_MITOSIS_WORKER_MODEL names a Gemini Helium level.
+
+    Read straight from os.environ: _get_env would also read CLAUDE_MITOSIS_WORKER_MODEL (sonnet)
+    and CODEX_MITOSIS_WORKER_MODEL, which are not agy models. Unknown values fall back to `flash`.
+    """
+    raw = os.environ.get("AGY_MITOSIS_WORKER_MODEL", "").strip()
+    return AGY_WORKER_MODELS.get(model_key(raw), "flash") if raw else "flash"
 
 
 def primary_cost_advice(model_name: Any) -> Optional[str]:

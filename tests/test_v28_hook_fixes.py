@@ -158,6 +158,15 @@ class TestSanitizeNewKeys(unittest.TestCase):
         for level in ("low", "medium", "high", "xhigh", "max"):
             self.assertEqual(self.san({"effort": {"level": level}})["effort"]["level"], level)
 
+    def test_helium_model_and_worker_type_kept(self):
+        out = self.san({"Subagents": [{"TypeName": "flash-worker-helium", "Model": "Gemini Helium (Medium)"}]})
+        item = out["Subagents"][0]
+        self.assertEqual(item["TypeName"], "flash-worker-helium")
+        self.assertEqual(item["Model"], "Gemini Helium (Medium)")
+        self.assertNotEqual(self.san({"Model": "my secret project"})["Model"], "my secret project")
+        for keep in ("inherit", "pro", "flash"):
+            self.assertEqual(self.san({"Model": keep})["Model"], keep)
+
     def test_stop_keys(self):
         tasks = [{"id": "a0312a7a126e64f00", "agent_type": WORKER, "description": "x", "status": "running", "type": t}
                  for t in ("shell", "agent", "monitor", "weird-thing")]

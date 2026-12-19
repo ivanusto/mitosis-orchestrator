@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from ..common import SCOUT_TYPE, WORKER_TYPE, _get
 from ..guards import _iter_strings, workflow_model_violations
+from ..models import AGY_HELIUM_WORKER_TYPE, agy_worker_model
 from ..report import (
     _append_report_format_enabled,
     append_report_format,
@@ -193,10 +194,15 @@ def _process_subagent_items(payload: Dict[str, Any], updated: List[Any]) -> Tupl
             type_override = WORKER_TYPE
         _record_routing(payload, decision, target_model, None, "agy",
                         current_type or type_override or (SCOUT_TYPE if target_model == "flash_lite" else WORKER_TYPE))
-        if current_model != target_model or "model" in item:
+        # The tier stays flash / flash_lite; only the Model written for a worker can be a Gemini Helium level,
+        # and only the model-less flash-worker-helium definition lets agy honour it.
+        model_value = agy_worker_model() if target_model == "flash" else target_model
+        if target_model == "flash" and model_value != "flash":
+            type_override = AGY_HELIUM_WORKER_TYPE
+        if current_model != model_value or "model" in item:
             item.pop("model", None)
-            item["Model"] = target_model
-            changes.append(f"{label}: {current_model} -> {target_model} ({reason})")
+            item["Model"] = model_value
+            changes.append(f"{label}: {current_model} -> {model_value} ({reason})")
         if type_override and current_type.lower() != type_override.lower():
             item.pop("typeName", None)
             item["TypeName"] = type_override
@@ -211,7 +217,7 @@ def _process_subagent_items(payload: Dict[str, Any], updated: List[Any]) -> Tupl
             {
                 "role": str(label),
                 "type": str(_get(item, "TypeName", "typeName", default="")),
-                "model": target_model,
+                "model": model_value,
                 "tier": "flash_lite" if target_model == "flash_lite" else "flash",
                 "workspace": workspace,
                 "active_branch": workspace == "branch",

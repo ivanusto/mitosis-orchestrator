@@ -532,8 +532,10 @@ def _handle_claude_subagent_stop(payload: Dict[str, Any]) -> Dict[str, Any]:
     if pin_warning:
         state.setdefault("pin_warnings", []).append(pin_warning)
 
-    # Auto mode delivers the report through SubagentHandback, which leaves last_assistant_message unset.
-    # PostToolUse keeps it; the transcript is only a fallback because it may lag behind this event.
+    # Auto mode delivers the report through SubagentHandback. Before Claude Code 2.1.353 that left
+    # last_assistant_message unset (PostToolUse keeps the report; the transcript is only a fallback because it
+    # may lag behind this event). From 2.1.353 last_assistant_message holds the handed-back report and a block
+    # here works; report_nagged, shared with the handback PreToolUse check, still allows one rewrite in all.
     message = str(payload.get("last_assistant_message") or "")
     stored = state.get("handback_reports", {}).pop(agent_id, "") if isinstance(state.get("handback_reports"), dict) else ""
     handback = "" if message.strip() else (stored or claude_handback_report(payload.get("agent_transcript_path")))
@@ -570,8 +572,9 @@ def _handle_claude_subagent_stop(payload: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def claude_handback_pre_tool_use(payload: Dict[str, Any], args: Dict[str, Any]) -> Decision:
-    """Auto mode: a plugin subagent hands its report back through SubagentHandback, and SubagentStop
-    can no longer block it. Deny one malformed handback per subagent so it resends a valid report.
+    """Auto mode: a plugin subagent hands its report back through SubagentHandback, and before Claude Code
+    2.1.353 SubagentStop could not block it. Deny one malformed handback per subagent so it resends a valid
+    report (on 2.1.353 this still runs first, so SubagentStop sees the rewritten report).
 
     Shares `report_nagged` with SubagentStop, so a subagent is asked to rewrite at most once.
     """

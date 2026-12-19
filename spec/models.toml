@@ -14,7 +14,7 @@ model = "sonnet"
 effort = "medium"
 
 [codex]
-primary = "gpt-6.2-sol"
+primary = "gpt-6.3-astra"
 
 [codex.scout]
 model = "gpt-6-luna"

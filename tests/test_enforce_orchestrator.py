@@ -8,6 +8,7 @@ import tempfile
 import tomllib
 import sys
 import unittest
+from unittest import mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -322,6 +323,92 @@ class TestSendMessage(HookBase):
         self.assertEqual(res["decision"], "allow")
 
 
+def _agy_worker_model():
+    return sys.modules["mitosis_hook.models"].agy_worker_model()
+
+
+class TestAgyHeliumWorker(HookBase):
+    def test_default_and_accepted_values(self):
+        self.assertEqual(_agy_worker_model(), "flash")
+        for raw, want in (
+            ("flash", "flash"), ("gemini-helium-low", "Gemini Helium (Low)"),
+            ("gemini-helium-medium", "Gemini Helium (Medium)"), ("gemini-helium-high", "Gemini Helium (High)"),
+            ("Gemini Helium (Medium)", "Gemini Helium (Medium)"), ("Gemini Helium (High)", "Gemini Helium (High)"),
+        ):
+            with self.subTest(raw=raw), mock.patch.dict(os.environ, {"AGY_MITOSIS_WORKER_MODEL": raw}):
+                self.assertEqual(_agy_worker_model(), want)
+
+    def test_unsupported_values_fall_back_to_flash(self):
+        for raw in ("gemini-helium-xhigh", "Gemini Helium (XHigh)", "sonnet", "garbage", "", "  "):
+            with self.subTest(raw=raw), mock.patch.dict(os.environ, {"AGY_MITOSIS_WORKER_MODEL": raw}):
+                self.assertEqual(_agy_worker_model(), "flash")
+
+    def test_other_platform_worker_env_does_not_leak(self):
+        with mock.patch.dict(os.environ, {"CLAUDE_MITOSIS_WORKER_MODEL": "sonnet", "CODEX_MITOSIS_WORKER_MODEL": "gpt-6.1-terra"}):
+            self.assertEqual(_agy_worker_model(), "flash")
+
+    def test_invoke_subagent_pins_helium_worker_only(self):
+        with mock.patch.dict(os.environ, {"AGY_MITOSIS_WORKER_MODEL": "gemini-helium-medium"}):
+            res = eo.handle_pre_tool_use(self.tool("invoke_subagent", {"Subagents": [
+                sub("Locate where the config loader is defined."),
+                sub("Implement the retry logic and run pytest.", workspace="branch"),
+            ]}))
+            self.assertEqual(res["decision"], "allow")
+            scout, worker = res["overwrite"]["Subagents"]
+            self.assertEqual(scout["Model"], "flash_lite")
+            self.assertEqual(worker["Model"], "Gemini Helium (Medium)")
+            pending = eo.load_state(self.payload)["pending_spawns"]
+            self.assertEqual([p["tier"] for p in pending], ["flash_lite", "flash"])
+            self.assertEqual(pending[1]["model"], "Gemini Helium (Medium)")
+
+    def test_helium_worker_type_rewritten_only_with_env(self):
+        items = [sub("Locate where the config loader is defined."),
+                 sub("Implement the retry logic and run pytest.", type_name="flash-worker", workspace="branch")]
+        with mock.patch.dict(os.environ, {"AGY_MITOSIS_WORKER_MODEL": "gemini-helium-medium"}):
+            res = eo.handle_pre_tool_use(self.tool("invoke_subagent", {"Subagents": [dict(i) for i in items]}))
+            scout, worker = res["overwrite"]["Subagents"]
+            self.assertEqual(scout["TypeName"], "research")
+            self.assertEqual(scout["Model"], "flash_lite")
+            self.assertEqual(worker["TypeName"], "flash-worker-helium")
+            self.assertEqual(worker["Model"], "Gemini Helium (Medium)")
+            pending = eo.load_state(self.payload)["pending_spawns"]
+            self.assertEqual(pending[1]["type"], "flash-worker-helium")
+            self.assertNotEqual(pending[0]["type"], "flash-worker-helium")
+
+    def test_worker_type_stays_flash_worker_without_env(self):
+        res = eo.handle_pre_tool_use(self.tool("invoke_subagent", {"Subagents": [
+            sub("Implement the retry logic and run pytest.", type_name="flash-worker", workspace="branch")]}))
+        worker = res["overwrite"]["Subagents"][0]
+        self.assertEqual(worker["TypeName"], "flash-worker")
+        self.assertEqual(worker["Model"], "flash")
+        self.assertEqual(eo.load_state(self.payload)["pending_spawns"][0]["type"], "flash-worker")
+
+    def test_escalated_scout_becomes_helium_worker(self):
+        with mock.patch.dict(os.environ, {"AGY_MITOSIS_WORKER_MODEL": "gemini-helium-high"}):
+            state = eo.load_state(self.payload)
+            sm = sys.modules["mitosis_hook.state"]
+            sm.start_escalation(state, {"from": "flash_lite", "to": "flash"}, "test")
+            eo.save_state(self.payload, state)
+            res = eo.handle_pre_tool_use(self.tool("invoke_subagent", {"Subagents": [
+                sub("Find where foo is defined.", type_name="flash-lite-scout", model="flash_lite")]}))
+            item = res["overwrite"]["Subagents"][0]
+            self.assertEqual(item["TypeName"], "flash-worker-helium")
+            self.assertEqual(item["Model"], "Gemini Helium (High)")
+
+    def test_invoke_subagent_default_worker_stays_flash(self):
+        res = eo.handle_pre_tool_use(self.tool("invoke_subagent", {"Subagents": [
+            sub("Implement the retry logic and run pytest.", workspace="branch")]}))
+        self.assertEqual(res["overwrite"]["Subagents"][0]["Model"], "flash")
+
+    def test_run_workflow_accepts_helium_only_when_selected(self):
+        script = 'agent("fix", model="gemini-helium-medium")'
+        self.assertEqual(eo.handle_pre_tool_use(self.tool("run_workflow", {"script": script}))["decision"], "deny")
+        with mock.patch.dict(os.environ, {"AGY_MITOSIS_WORKER_MODEL": "gemini-helium-medium"}):
+            self.assertEqual(eo.handle_pre_tool_use(self.tool("run_workflow", {"script": script}))["decision"], "allow")
+            other = 'agent("fix", model="gemini-helium-high")'
+            self.assertEqual(eo.handle_pre_tool_use(self.tool("run_workflow", {"script": other}))["decision"], "deny")
+
+
 class TestRunWorkflowAndDefine(HookBase):
     def test_workflow_without_model_denied(self):
         script = 'r = await agent("scan modules")\nw = await agent("fix", model="flash")'
@@ -627,6 +714,36 @@ class TestPrimaryModelGuard(HookBase):
                 self._settings(model)
                 res = eo.handle_session_start({})
                 self.assertEqual("WARNING" in json.dumps(res), warned, json.dumps(res))
+
+    def test_helium_tiers_frontier_from_medium_up(self):
+        for name in (
+            "gemini-helium", "gemini-helium-medium", "gemini-helium-high", "gemini-helium-xhigh",
+            "Gemini Helium (Medium)", "Gemini Helium (High)", "Gemini Helium (XHigh)", "Gemini Helium (Extra High)",
+        ):
+            with self.subTest(frontier=name):
+                self.assertTrue(eo.is_frontier_tier(name), name)
+        for name in ("gemini-helium-low", "Gemini Helium (Low)"):
+            with self.subTest(small=name):
+                self.assertFalse(eo.is_frontier_tier(name), name)
+
+    def test_helium_low_is_warned_but_high_is_not(self):
+        for model, warned in (("gemini-helium-high", False), ("gemini-helium-low", True)):
+            with self.subTest(pre=model):
+                res = eo.handle_pre_invocation(dict(self.payload, modelName=model, invocationNum=2))
+                self.assertEqual("injectSteps" in res, warned, json.dumps(res))
+        for model, warned in (("Gemini Helium (High)", False), ("Gemini Helium (Low)", True)):
+            with self.subTest(settings=model):
+                self._settings(model)
+                res = eo.handle_session_start({})
+                self.assertEqual("WARNING" in json.dumps(res), warned, json.dumps(res))
+
+    def test_helium_primary_cost_advice(self):
+        for name in ("gemini-helium-xhigh", "Gemini Helium (XHigh)"):
+            with self.subTest(advised=name):
+                self.assertTrue(eo.primary_cost_advice(name), name)
+        for name in ("gemini-helium-high", "Gemini Helium (High)", "gemini-helium-medium", "gemini-helium-low"):
+            with self.subTest(plain=name):
+                self.assertIsNone(eo.primary_cost_advice(name), name)
 
     def test_neon_tiers_are_frontier_at_every_level(self):
         for name in (
@@ -1539,7 +1656,7 @@ class TestCodexEngine(HookBase):
         self.assertFalse(eo.is_frontier_tier("spark-1"))
 
     def test_codex_model_constants(self):
-        self.assertEqual(eo.DEFAULT_CODEX_PRIMARY_MODEL, "gpt-6.2-sol")
+        self.assertEqual(eo.DEFAULT_CODEX_PRIMARY_MODEL, "gpt-6.3-astra")
         spec = tomllib.loads((Path(__file__).resolve().parent.parent / "spec" / "models.toml").read_text(encoding="utf-8"))
         self.assertEqual(spec["codex"]["worker"]["model"], "gpt-6.1-terra")
         self.assertEqual(spec["codex"]["scout"]["model"], "gpt-6-luna")
@@ -1583,7 +1700,7 @@ class TestCodexEngine(HookBase):
         payload = {"thread_id": "thr_test", "hook_event_name": "SessionStart"}
         res = eo.handle_session_start(payload)
         data, _ = eo._read_codex_config_toml(cfg)
-        self.assertEqual(data.get("model"), "gpt-6.2-sol")
+        self.assertEqual(data.get("model"), "gpt-6.3-astra")
         self.assertIn("additionalContext", res)
         self.assertIn(eo.CODEX_POLICY_NOTICE, res["additionalContext"])
 

@@ -62,7 +62,7 @@ class GeneratedTextTest(unittest.TestCase):
         return (ROOT / rel).read_text(encoding="utf-8")
 
     def test_agent_files(self):
-        for rel in ("agents/flash-worker/agent.md", "claude-agents/flash-worker.md",
+        for rel in ("agents/flash-worker/agent.md", "agents/flash-worker-helium/agent.md", "claude-agents/flash-worker.md",
                     "codex-agents/flash-worker.toml", "codex-agents/worker.toml"):
             text = self.read(rel)
             self.assertIn("total length <= 2,400 chars", text, rel)

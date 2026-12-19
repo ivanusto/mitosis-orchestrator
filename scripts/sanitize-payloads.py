@@ -86,7 +86,7 @@ TERMINATION_REASONS = (
 )
 PLUGIN_PREFIX = "mitosis-orchestrator:"
 AGENT_TYPES = frozenset((
-    "explorer", "worker", "default", "flash-lite-scout", "flash-worker", "explore", "plan", "general-purpose", "claude",
+    "explorer", "worker", "default", "flash-lite-scout", "flash-worker", "flash-worker-helium", "explore", "plan", "general-purpose", "claude",
     "claude-code-guide", "statusline-setup", "output-style-setup", "bash", "fork", "web-fetch",
 ))
 TOOL_NAMES = frozenset((
@@ -112,7 +112,7 @@ MODEL_FAMILY = frozenset((
 MODEL_WORDS = MODEL_FAMILY | frozenset((
     "preview", "latest", "high", "low", "medium", "minimal", "max", "xhigh", "thinking", "instruct", "chat", "exp",
     "experimental", "turbo", "image", "audio", "live", "tts",
-    "hydrogen", "neon", "orchestrator", "worker", "agy",
+    "hydrogen", "helium", "neon", "orchestrator", "worker", "agy",
 ))
 _MODEL_NUM_RE = re.compile(r"^[A-Za-z]?[0-9]{1,8}[A-Za-z]{0,2}$")
 _MODEL_DATE_RE = re.compile(r"^20[0-9]{6}$")
@@ -188,9 +188,9 @@ VALUE_RULES = {
     "effort": _enum(*EFFORT_LEVELS),
     "fork_turns": _enum("all", "none"),
     "role": _enum("user", "assistant", "system", "tool", "developer"),
-    "Model": _enum("flash", "flash_lite"),
-    "TypeName": _enum("flash-lite-scout", "flash-worker"),
-    "typeName": _enum("flash-lite-scout", "flash-worker"),
+    "Model": lambda text: text in ("flash", "flash_lite", "inherit", "pro") or model_ok(text),
+    "TypeName": _enum("flash-lite-scout", "flash-worker", "flash-worker-helium"),
+    "typeName": _enum("flash-lite-scout", "flash-worker", "flash-worker-helium"),
     "Role": lambda text: text in ROLE_CANNED,
     "agent_type": agent_type_ok,
     "agentType": agent_type_ok,

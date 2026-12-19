@@ -41,8 +41,19 @@ class AgyToolsetTests(unittest.TestCase):
         for good in ("view_file", "replace_file_content", "write_to_file", "run_command"):
             self.assertIn(good, tools)
 
+    def test_helium_worker_matches_worker_without_model_line(self):
+        w_tools, w_body = split("agents/flash-worker/agent.md")
+        h_tools, h_body = split("agents/flash-worker-helium/agent.md")
+        self.assertEqual(h_tools, w_tools)
+        front = (ROOT / "agents/flash-worker-helium/agent.md").read_text(encoding="utf-8").split("---", 2)[1]
+        self.assertNotRegex(front, r"(?m)^model\s*:")
+        self.assertRegex((ROOT / "agents/flash-worker/agent.md").read_text(encoding="utf-8").split("---", 2)[1],
+                         r"(?m)^model\s*:\s*flash\s*$")
+        self.assertEqual(h_body.split("-->", 1)[1].replace("flash-worker-helium", "flash-worker"), w_body.split("-->", 1)[1].replace("flash-worker-helium", "flash-worker"))
+
     def test_no_alias_pair_in_one_list(self):
-        for path in ("agents/flash-lite-scout/agent.md", "agents/flash-worker/agent.md"):
+        for path in ("agents/flash-lite-scout/agent.md", "agents/flash-worker/agent.md",
+                     "agents/flash-worker-helium/agent.md"):
             tools, _ = split(path)
             for old, new in ALIASES.items():
                 with self.subTest(path=path, old=old):

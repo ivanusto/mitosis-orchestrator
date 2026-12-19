@@ -169,6 +169,17 @@ def build_agent_outputs(models: dict, report: dict) -> Dict[str, str]:
     )
     out["agents/flash-lite-scout/agent.md"] = md_agent("flash-lite-scout", as_front, asb)
     out["agents/flash-worker/agent.md"] = md_agent("flash-worker", aw_front, awb)
+    # Same worker without a fixed model: agy lets an agent definition's `model` win over invoke_subagent's
+    # `Model` (agy 1.6.1), so AGY_MITOSIS_WORKER_MODEL needs a definition that leaves the model to the hook.
+    awh_front = (
+        "name: flash-worker-helium\n"
+        "description: The flash-worker execution subagent without a fixed model, used only when "
+        "AGY_MITOSIS_WORKER_MODEL selects a Gemini Helium level; the Mitosis hook routes workers here and writes "
+        "the model. Choose flash-worker instead.\n"
+        "subagent: true\ntools:\n" + yaml_list(AGY_WORKER_TOOLS)
+        + "inheritCustomizations: false\ninheritMcp: true\n"
+    )
+    out["agents/flash-worker-helium/agent.md"] = md_agent("flash-worker-helium", awh_front, awb)
 
     # Codex (unfenced report block)
     xs = render_body(tpl["scout"], cx["scout"]["model"], CODEX_SCOUT_TOOL_RULE, report, "scout", False)
