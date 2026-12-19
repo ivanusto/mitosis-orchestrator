@@ -60,7 +60,10 @@ Measured 2026-11-19 (agy 1.5.11, 7 sequential tasks x 3 runs, no plugin loaded; 
 | :--- | ---: | ---: | ---: | :--- |
 | Gemini 4 Neon | 3.00 | 0.15 | 15.00 | No |
 | Gemini 4 Hydrogen | 1.50 | 0.075 | 7.50 | Yes |
+| Gemini Helium (vendor-reported) | 1.50 | n/a | 7.50 | n/a |
 | Gemini 4 Carbon | 2.00 (4.00 from 12/1) | 0.10 (0.20 from 12/1) | 10.00 (20.00 from 12/1) | n/a |
+
+Gemini Helium (2.10.0) is listed at the same 1.50 / 7.50 list price as Hydrogen, and the vendor reports 40% or more fewer output tokens at the default thinking level. Comparison results: see release notes. Details: [README](../README.md).
 
 Neon High cost US$7.85 for 21/21 against US$2.10 for Hydrogen High (21/21), about 3.7x, although the list price is only 2x. The reason is the implicit cache: Hydrogen hit 83.4% of input in the cache and Neon High 46.0%; on the long log-triage task 03 it was 89% against 39%, and one Neon run had 7 consecutive steps with cache_read=0 while input grew from 47K to 89K (not compaction). Short tasks were about 60% for both. In an agent loop every step resends a growing context, so a lower hit rate multiplies the 2x price. XHigh (US$22.24, 15.7% hit, 19/21) and Orchestrator (Neon) (US$21.75, 26.9% hit, 20/21) cost about 3x Neon High for sequential work. Limits: n=3 per cell, cache rates may reflect launch-day server state. Details: [README](../README.md) and the [cyberq.tw article](https://cyberq.tw/2026/11/19/real-world-testing-with-gemini-4-neon/).
 

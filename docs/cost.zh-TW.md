@@ -60,7 +60,10 @@ Mitosis 只釘定子細胞（scout 用 `haiku`、worker 用 `sonnet`），主核
 | :--- | ---: | ---: | ---: | :--- |
 | Gemini 4 Neon | 3.00 | 0.15 | 15.00 | 無 |
 | Gemini 4 Hydrogen | 1.50 | 0.075 | 7.50 | 有 |
+| Gemini Helium（原廠公布） | 1.50 | 不適用 | 7.50 | 不適用 |
 | Gemini 4 Carbon | 2.00（12/1 起 4.00） | 0.10（12/1 起 0.20） | 10.00（12/1 起 20.00） | 不適用 |
+
+Gemini Helium（2.10.0）牌價與 Hydrogen 相同（1.50 / 7.50），原廠表示預設思考等級下輸出 token 少 40% 以上。比較結果：見發行說明（Comparison results: see release notes.）。詳見 [README](../README.zh-TW.md)。
 
 Neon High 花費 US$7.85（21/21），Hydrogen High 為 US$2.10（21/21），約 3.7 倍，但牌價只差 2 倍。原因在隱含快取：Hydrogen 的輸入有 83.4% 命中快取，Neon High 只有 46.0%；在最長的日誌診斷任務 03 上為 89% 對 39%，其中一次 Neon 執行曾連續 7 步 cache_read=0，輸入從 47K 增至 89K（並非壓縮對話）。短任務兩者都約 60%。代理迴圈每一步都會重送不斷變長的上下文，命中率較低就會把 2 倍牌價再放大。XHigh（US$22.24、命中率 15.7%、19/21）與 Orchestrator (Neon)（US$21.75、命中率 26.9%、20/21）在循序工作上的花費約為 Neon High 的 3 倍。限制：每格 n=3，快取命中率可能反映上市首日的伺服器狀態。詳見 [README](../README.zh-TW.md) 與 [cyberq.tw 文章](https://cyberq.tw/2026/11/19/real-world-testing-with-gemini-4-neon/)。
 

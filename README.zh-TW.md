@@ -97,9 +97,9 @@ Mitosis Orchestrator 在三大平台都支援尖端推理模型擔任主核，�
 
 | 模型廠商 | 支援作為主代理的尖端模型 (Primary Orchestrator) | 自動攔截的輕量級模型 (Small-Tier Filter) |
 | :--- | :--- | :--- |
-| **OpenAI** (Codex CLI / API) | **`gpt-6.2-sol`**、`gpt-6.2-astra`、`gpt-6.3-astra`、`gpt-6.1-sol`、**`gpt-5.6-sol`**、`gpt-5.6-terra`、`gpt-6.1-terra`、`gpt-6-astra`、`o1`、`o3`、`o4` | `gpt-5.6-luna`、`gpt-6-luna`、`gpt-5.4-mini`、`o4-mini`、`o3-mini`、`gpt-4.1-mini` |
+| **OpenAI** (Codex CLI / API) | **`gpt-6.3-astra`**、`gpt-6.2-sol`、`gpt-6.2-astra`、`gpt-6.1-sol`、**`gpt-5.6-sol`**、`gpt-5.6-terra`、`gpt-6.1-terra`、`gpt-6-astra`、`o1`、`o3`、`o4` | `gpt-5.6-luna`、`gpt-6-luna`、`gpt-5.4-mini`、`o4-mini`、`o3-mini`、`gpt-4.1-mini` |
 | **Anthropic** (Claude Code) | **`fable`**（Claude Fable 5.2）、**`opus`**（Claude Opus 5.5）、`sonnet`（Claude Sonnet 5.5） | `haiku`（Claude Haiku 5.5、`claude-haiku-*`） |
-| **Google Gemini** (Antigravity `agy`) | `Gemini 4 Hydrogen (High / XHigh)`（預設 High）、`Gemini 4 Carbon (High / Medium)`（agy 1.5.5 以上，僅限 ADC 登入）、`Gemini 4 Neon (Low / Medium / High / XHigh)`（agy 1.5.11 以上）、`Gemini 4 Argon (High / Medium)`（仍可辨識；agy 1.5.30 的 `agy models` 已不再列出）、`Orchestrator (Neon / Carbon / Argon)`（agy 1.5.7 以上）、`Gemini Pro`、`Gemini Ultra` | `gemini-3-flash`、`gemini-flash-lite`、`gemini-nano`、`Gemini 4 Hydrogen (Low / Medium)` |
+| **Google Gemini** (Antigravity `agy`) | `Gemini Helium (Medium / High / XHigh)`（agy 1.6.1 以上）、`Gemini 4 Hydrogen (High / XHigh)`（預設 High）、`Gemini 4 Carbon (High / Medium)`（agy 1.5.5 以上，僅限 ADC 登入）、`Gemini 4 Neon (Low / Medium / High / XHigh)`（agy 1.5.11 以上）、`Gemini 4 Argon (High / Medium)`（仍可辨識；agy 1.5.30 的 `agy models` 已不再列出）、`Orchestrator (Neon / Carbon / Argon)`（agy 1.5.7 以上）、`Gemini Pro`、`Gemini Ultra` | `gemini-3-flash`、`gemini-flash-lite`、`gemini-nano`、`Gemini Helium (Low)`、`Gemini 4 Hydrogen (Low / Medium)` |
 | **xAI** | `Grok 3`、`Grok 4`、`grok-3`、`grok-4`、`grok-3-thinking` | `grok-3-mini`、`grok-3-mini-fast` |
 | **DeepSeek** | `DeepSeek-R1`、`DeepSeek-V3`、`deepseek-reasoner`、`deepseek-chat` | `deepseek-lite` |
 | **Alibaba Qwen** | `Qwen Max`、`Qwen Plus`、`Qwen 2.5 / 3`、`QwQ`（`qwq-32b`） | `qwen-lite`、`qwen-vl-lite` |
@@ -162,13 +162,13 @@ Mitosis Orchestrator 在三大平台都支援尖端推理模型擔任主核，�
 
 | 平台 | 已驗證版本 | 驗證日期 | 方式 |
 | --- | --- | --- | --- |
-| Claude Code | 2.1.346 | 2026-12-13 | 以 opus 為主核，在 auto mode 下做 headless 實跑（內建 Explore、flash-lite-scout 與 flash-worker），以及互動式 auto mode 實跑（背景代理 flash-worker 與網路研究型 Explore），之後在工作階段中途以 /model 切換到 haiku |
-| Codex CLI | 0.177.4 | 2026-12-13 | 使用正式安裝的外掛（CLI 由 0.175.0 升級，未重新審查 hook）：gpt-6.2-sol 為主核派出 explorer 與 worker、一次在參數中覆寫模型與推理等級的派工、以 gpt-6.3-astra 為主核，以及 gpt-6.2-sol 在 ultra 推理等級下執行；另在沒有角色檔的隔離 CODEX_HOME 實跑 |
-| agy | 1.5.30 | 2026-12-13 | 在隔離的 HOME 中以 gemini-4-hydrogen-high 為主核做 headless /orchestrate 實跑：一次失敗的指令、一個偵察子代理、對它的改檔追問，以及一個執行子代理 |
+| Claude Code | 2.1.353 | 2026-12-19 | 以 opus 為主核，在 auto mode 下做 headless 實跑：用發行版程式碼跑內建 Explore、flash-lite-scout 與 flash-worker，另用把 worker 報告上限降到 300 字元的副本跑一次 flash-worker，測試 handback 退件重交 |
+| Codex CLI | 0.179.0 | 2026-12-19 | 隔離的 CODEX_HOME 安裝分支版外掛，並在 TUI 中信任 hook：以 gpt-6.3-astra（medium）為主核，透過 `codex exec` 派出 explorer 與 worker，另以 hook 信任雜湊 oracle 對 0.179.0 的 app-server 比對 |
+| agy | 1.6.1 | 2026-12-19 | 在隔離的 HOME 中，以 gemini-helium-high 為主核並設定 AGY_MITOSIS_WORKER_MODEL=gemini-helium-medium，做 headless /orchestrate 實跑：一次失敗的指令、一個偵察子代理、一個執行子代理，另做 flash-worker 定義檔有無 model 欄位的對照 |
 
-- Claude Code：自 2.1.345 起，每個 PreToolUse、PostToolUse、Stop 與 SubagentStop payload 都帶 `model`、`effort` 與 `context_window`。子代理事件帶的是子代理自己的模型，2.9 拿它當釘定證據（`pin_source: hook-model`；逐字稿的判定仍優先）。headless 實跑的 SessionStart 沒有 `model`（一直都沒有），所以 2.9 以前那裡記不到主核模型；2.9 改從這些事件追蹤主核的即時模型，也會跟上 `/model` 切換與 Claude Code 的自動降級（Fable 5.2 降為 5.1、Opus 5.5 降為 Opus 5），主核變成非尖端模型時提醒一次。auto mode 自 2.1.345 起不採用 skill、command 與 agent hook 的核准，但外掛 hook 仍有效；`updatedInput` 釘定照常生效，每個代理的 `resolvedModel` 都相符。Bash 的 PostToolUse 新增 `bashEditDiff`（指令寫入的檔案，包含 `__pycache__` 這類建置產物）、`interrupted`、`isImage` 與 `noOutputExpected`；本外掛不把 `bashEditDiff` 計入直接改檔預算。互動模式的 `/model` 也會把模型存成新工作階段的預設值。
-- Codex CLI：自 0.176 起，`spawn_agent` 接受 `model`、`reasoning_effort` 與 `fork_turns`（預設 `all`，或 `none`），並新增列出可選模型的 `list_agent_models` 工具。只有 `fork_turns` 為 `none` 時才接受覆寫；完整歷史分叉會沿用主核的模型與推理等級。有 `setup-codex.py` 寫入的角色檔時，角色檔優先：要求 gpt-6.2-sol、high 的派工實際跑 gpt-6-luna、low。沒有角色檔時，每個子代理都跑主核的模型，而 2.8.1 仍回報已釘定；2.9 在 Codex 接受的情況下（覆寫，或任何 `fork_turns` 為 `none` 的派工）直接在派工參數寫入釘定值，其他情況則說明角色檔不存在。推理等級 `ultra` 下，主核未經要求就透過 `spawn_agent` 派工，三個子代理都有釘定。gpt-6.3-astra（0.177.3 起的內建預設模型）可當主核，判定為尖端模型。CLI 升級沿用原本的 hook 核准，`tests/codex_trust_oracle.py` 在 0.177 全數通過，因此 doctor 把 0.177 視為已驗證。
-- agy：payload 形狀與 1.5.27 相同。1.5.30 修正一個回歸：PreToolUse hook 以 exit 0 回傳沒有 `decision` 的 JSON（例如 `{}`）時會擋下工具；本外掛的 PreToolUse 一律回傳明確的 `decision`（放行為 `allow`，阻擋為 `deny`），因此不受影響。對偵察子代理的改檔追問被擋下，其他工具都放行。`agy models` 已不列出 Gemini 4 Argon（只剩 Orchestrator (Argon)）；Argon 仍判定為尖端模型。
+- Claude Code：自 2.1.353 起，以 `SubagentHandback` 回報的子代理，其 SubagentStop 會在 `last_assistant_message` 帶上報告，而且可以退件。本外掛仍先在 PreToolUse 檢查 handback，並與 SubagentStop 共用每個子代理一次的重寫機會（`report_nagged`）：實測 562 字元的報告被退件一次，211 字元的重交通過，SubagentStop 沒有再次退件。headless 情境下，與 2.1.346 相比沒有其他 payload 鍵增減。
+- Codex CLI：payload 形狀與 0.177.4 相同。以 gpt-6.3-astra 為主核時，explorer 實際跑 `gpt-6-luna`、worker 跑 `gpt-6.1-terra`，兩者 `pin_verified` 皆成立、報告合格，所有 hook 都是 Completed。Codex 0.178 在未設定模型時，新對話預設 GPT-6.3 Astra，2.10 也把它改成本外掛的預設主核。隱藏的 `gpt-reserve`（需另行註冊）不判為尖端主核。0.178 未單獨測試。
+- agy：payload 形狀與 1.5.30 相同，原生 hooks.json（含 PreInvocation）照常載入。Gemini Helium 的 id 為 `gemini-helium-{low,medium,high,xhigh}`（沒有「4」），`invoke_subagent` 的 `Model` 列舉值是 `Gemini Helium (Medium)` 這類顯示名稱。代理定義檔的 `model` 會蓋過 `Model`，所以 Helium worker 改用產生的 `flash-worker-helium` 定義（不含 model 欄位），實跑為 `gemini-helium-medium`。這幾次實跑中 `flash` 實際是 `gemini-4-hydrogen-tiered-high`，`flash_lite` 是 `gemini-3.5-flash-lite`。1.6.1 也能載入 Agent Plugins 1.1.0 的可攜式 hook，本外掛維持原生格式。
 <!-- END GENERATED: compat -->
 
 ### 平台一：Google Antigravity (`agy` 1.4 以上)
@@ -176,7 +176,7 @@ Mitosis Orchestrator 在三大平台都支援尖端推理模型擔任主核，�
 ```bash
 git clone https://github.com/ivanusto/mitosis-orchestrator.git ~/mitosis-orchestrator
 agy plugin install ~/mitosis-orchestrator
-agy plugin list            # mitosis-orchestrator (enabled, 2.9.2)
+agy plugin list            # mitosis-orchestrator (enabled, 2.10.0)
 ```
 
 也可以直接 clone 到全域外掛目錄，`agy` 會自動載入該目錄下的每個外掛：
@@ -232,7 +232,9 @@ MCP server 執行偵察子代理時使用 `--sandbox read-only`，執行子代�
 
 **退回先前的模型。** 預設現在是 `gpt-6.1-terra`（執行）與 `gpt-6-luna`（偵察）。這兩者與先前那組之間，尚未量測過品質或成本的比較。要退回先前那組，請執行 `CODEX_MITOSIS_WORKER_MODEL=gpt-5.6-terra CODEX_MITOSIS_SCOUT_MODEL=gpt-5.6-luna python3 scripts/setup-codex.py`，並在 Codex 執行的環境中保持這兩個變數已匯出。否則 hook 會預期 6.x 模型，並對每個子代理回報釘定不符。
 
-**最新模型與 `ultra` 等級（2.9.0）。** Codex 預設主核仍是 `gpt-6.2-sol`。`gpt-6.3-astra`（GPT-6.3 Astra，Codex 0.177.3 以上的內建預設模型）列為能力最高的選項；每百萬 token 牌價為輸入 8、快取輸入 0.40、輸出 40，是 `gpt-6.2-sol`（2 / 0.10 / 10）牌價的四倍。它支援 low、medium、high、xhigh、max、ultra 等推理等級，另有新的 `persistent` 等級（24 小時時間預算，Codex 在 Bedrock 與 Vertex AI 上會隱藏；本次未測試）。本外掛把它歸類為尖端模型，以它為主核時，explorer 被釘定為 `gpt-6-luna`。在 Codex 0.177.4 上以 `gpt-6.2-sol` 搭配 `ultra`（「最大推理並自動委派任務」）執行，主核在沒有被要求的情況下，經由 `spawn_agent` 自行派出 2 個 worker 與 1 個 explorer，三者都被本外掛釘定（`gpt-6.1-terra`、`gpt-6-luna`）。
+**最新模型與 `ultra` 等級（2.9.0，預設值於 2.10.0 變更）。** 自 2.10.0 起，Codex 預設主核改為 `gpt-6.3-astra`（GPT-6.3 Astra），因為 Codex 0.178 本身已把它設為未指定模型的新對話預設。它的成本較高：每百萬 token 牌價為輸入 8、快取輸入 0.40、輸出 40，是 `gpt-6.2-sol`（2 / 0.10 / 10）牌價的四倍。`gpt-6.2-sol` 仍受支援且較便宜，設定 `CODEX_MITOSIS_PRIMARY_MODEL=gpt-6.2-sol` 或 Codex 設定檔的 `model` 即可維持。它支援 low、medium、high、xhigh、max、ultra 等推理等級，另有新的 `persistent` 等級（24 小時時間預算，Codex 在 Bedrock 與 Vertex AI 上會隱藏；本次未測試，外掛也不會把子代理釘定在此等級：worker 與 scout 的推理等級覆寫仍只接受 low、medium、high、xhigh、max、minimal）。本外掛把它歸類為尖端模型，以它為主核時，explorer 被釘定為 `gpt-6-luna`。在 Codex 0.177.4 上以 `gpt-6.2-sol` 搭配 `ultra`（「最大推理並自動委派任務」）執行，主核在沒有被要求的情況下，經由 `spawn_agent` 自行派出 2 個 worker 與 1 個 explorer，三者都被本外掛釘定（`gpt-6.1-terra`、`gpt-6-luna`）。
+
+**Gemini Helium（2.10.0）。** Google DeepMind 於 2026-12-19 發布 Gemini Helium。agy 1.6.1 的 id 為 `gemini-helium-low`、`gemini-helium-medium`、`gemini-helium-high`、`gemini-helium-xhigh`（顯示名稱如 `Gemini Helium (Low)`）。本外掛把 Medium、High、XHigh 與未帶等級的名稱視為尖端模型主核，不接受 Low。原廠公布的數字為每百萬 token 輸入 1.50 美元、輸出 7.50 美元，上下文 1M，預設思考等級即達到與 Hydrogen 相同的最高 Intelligence Index 分數，輸出 token 少 40% 以上，xhigh 為 55 分，Hydrogen 為 50 分（原廠數據，非本次實測）。agy 預設主核仍是 `Gemini 4 Hydrogen (High)`。worker 可設定 `AGY_MITOSIS_WORKER_MODEL`（見環境變數表），呼應 Google 建議由 Neon 規劃、Helium 以平行子代理執行。
 
 **spawn 覆寫（2.9.0）。** 自 0.176 起，`spawn_agent` 接受 `model`、`reasoning_effort` 與 `fork_turns`（預設 `all`，或 `none`；僅在 `none` 時允許覆寫），並新增 `list_agent_models` 工具。實測：使用 `scripts/setup-codex.py` 安裝的角色檔時，以角色檔為準（主核要求 `gpt-6.2-sol`／`high`，實際得到 `gpt-6-luna`／`low`）。沒有角色檔（只裝外掛）時，子代理沿用主核的模型。2.9.0 只要 Codex 接受（主核自帶覆寫，或任何 `fork_turns` 為 `none` 的派工），就把釘定的模型與推理等級寫進派工參數，沒有角色檔也能釘定。完整歷史分叉不接受覆寫，仍要靠角色檔；角色檔不存在時，hook 訊息會說明子代理會沿用主核的模型，doctor 也會對缺少的角色檔回報 FAIL。
 
@@ -313,7 +315,7 @@ NOTES: <一句話說明發現，或最多 10 行 `- ` 清單；若 BLOCKED/FAILE
 
 | 層級 | Google Antigravity (`agy`) | Anthropic Claude Code | OpenAI Codex CLI | 角色定位與職責範圍 |
 | :--- | :--- | :--- | :--- | :--- |
-| **主核架構師 (Master Nucleus)** | **`Gemini 4 Hydrogen (High)`**（預設）/ `Gemini 4 Neon (High)` / `Gemini 4 Carbon (High/Medium)`（僅限 ADC 登入）/ `Gemini 4 Argon (High/Medium，仍可辨識)`/ 尖端模型 | `fable` / `opus` / `sonnet` | **`gpt-6.2-sol`** / `gpt-6.2-astra` / `gpt-6.3-astra` / `gpt-6.1-sol` / `gpt-5.6-sol` / `o3` | 系統架構設計、多步驟任務拆解、跨模組重構、複雜邏輯與資安把關、向使用者釐清需求與最終彙整。 |
+| **主核架構師 (Master Nucleus)** | **`Gemini 4 Hydrogen (High)`**（預設）/ `Gemini Helium (Medium/High/XHigh)` / `Gemini 4 Neon (High)` / `Gemini 4 Carbon (High/Medium)`（僅限 ADC 登入）/ `Gemini 4 Argon (High/Medium，仍可辨識)`/ 尖端模型 | `fable` / `opus` / `sonnet` | **`gpt-6.3-astra`** / `gpt-6.2-sol` / `gpt-6.2-astra` / `gpt-6.1-sol` / `gpt-5.6-sol` / `o3` | 系統架構設計、多步驟任務拆解、跨模組重構、複雜邏輯與資安把關、向使用者釐清需求與最終彙整。 |
 | **執行子代理 (Worker)** | `flash` via [`flash-worker`](./agents/flash-worker/agent.md) | `sonnet` via [`mitosis-orchestrator:flash-worker`](./claude-agents/flash-worker.md) | **`gpt-6.1-terra`** via [`worker`](./codex-agents/worker.toml) / [`flash-worker`](./codex-agents/flash-worker.toml) 或 `--profile mitosis-worker` | 跨檔案探索、呼叫圖追蹤、撰寫與執行單元/整合測試、允許清單內的局部修改（`workspace-write`）。 |
 | **偵察子代理 (Scout)** | `flash_lite` via [`flash-lite-scout`](./agents/flash-lite-scout/agent.md) | `haiku` via [`mitosis-orchestrator:flash-lite-scout`](./claude-agents/flash-lite-scout.md) | **`gpt-6-luna`** via [`explorer`](./codex-agents/explorer.toml) / [`flash-lite-scout`](./codex-agents/flash-lite-scout.toml) 或 `--profile mitosis-scout` | 快速檔案與符號查找、`grep`/`glob` 搜尋、`git status`/`git log` 檢查、Log 切片檢視與輕量摘要（`read-only`）。agy 1.5 起偵察子代理只有 `read_file`（沒有搜尋、列目錄與 shell 工具），請給它確切路徑，搜尋與 git 檢查交給 worker。 |
 
@@ -527,7 +529,7 @@ v9（80 個提示詞，於 commit 4ec78be 封存）每個版本以獨立程序�
 | 環境變數 | 預設值 | 功能說明 |
 | :--- | :--- | :--- |
 | `*_MITOSIS_PIN_SETTINGS` | `0` | 設為 `1` 時，Session 啟動時自動把設定檔改寫為指定的主核尖端模型。 |
-| `*_MITOSIS_PRIMARY_MODEL` | `Gemini 4 Hydrogen (High)` · `opus` · `gpt-6.2-sol` | 啟用自動綁定時的目標模型（依平台預設）。 |
+| `*_MITOSIS_PRIMARY_MODEL` | `Gemini 4 Hydrogen (High)` · `opus` · `gpt-6.3-astra` | 啟用自動綁定時的目標模型（依平台預設）。 |
 | `AGY_ALLOW_NON_MITOSIS_PRIMARY` / `*_MITOSIS_ALLOW_NON_PRIMARY` | `0` | 設為 `1` 可關閉所有非尖端主模型的警告。 |
 | `CLAUDE_MITOSIS_PIN_SUBAGENTS` | `1` | 設為 `0` 時 Claude Code 端完全不改寫 `Agent` 呼叫。 |
 | `CLAUDE_MITOSIS_PIN_BUILTINS` | 未設定（分級） | 未設定（2.8.0 起的預設，「分級」）：未指定模型的內建 `Explore` 由路由器判斷；查詢使用 scout 的模型與 effort（haiku、low），研究、跨多檔案的工作、任何網路查詢與帶分析線索（為什麼、說明、解釋、架構、審查、評估、分析、比較、安全、原因、摘要、總結等）的提示詞使用 worker 的模型與 effort（sonnet、medium）；只有單純查詢（某物定義在哪、哪個檔案、列出檔案、git log）才用 haiku。`0`：完全不釘定內建 agent。`1`：2.7 的選用行為（`Explore` 一律走 scout，`general-purpose` 當作未指定型別處理）。`Plan`、`claude`、`fork`、`web-fetch` 與其他內建型別不動。`Explore` 在 36 次封存的查詢實跑中兩組都答對 90/90，費用中位數是繼承組的 51%，但兩組都碰到滿分上限，提示詞也強制委派，所以不宣稱通用的節省幅度，詳見 [`evals/builtin-pin/RESULTS.md`](./evals/builtin-pin/RESULTS.md)。`general-purpose` 未量測，研究任務完全未量測。在一台機器上，2026-10-23 至 2026-11-04 期間，未釘定的內建 agent 約占子代理花費的 30%。被釘定的 `Explore` 以 haiku 或 sonnet 執行，但不會取得 scout 的 Bash 白名單，其停止事件不會阻擋也不會升級；SendMessage 守衛仍然適用。`Explore` 的唯讀限制來自 Claude Code 自身對該 agent 的工具清單，並非本外掛。未釘定的花費一律會回報（`mitosis-cost-report.py --fleet` 在列上標示 `unpinned`；doctor 在 `claude.heartbeat.builtin` 顯示內建 agent 停止次數）。 |
@@ -545,6 +547,7 @@ v9（80 個提示詞，於 commit 4ec78be 封存）每個版本以獨立程序�
 | `*_MITOSIS_FASTPATH_MODE` | `advise` | `advise`（預設，未知值亦同）不阻擋，每種情況每回合附一次建議；`enforce` 恢復單回合修改上限與「修改後跑測試」的拒絕；`off` 停用預算。 |
 | `*_MITOSIS_ALLOW_DIRECT_LOGS` | `0` | 設為 `1` 時允許主代理直接讀取 `.log` 與 `transcript.jsonl`。 |
 | `*_MITOSIS_SMALL_LOG_BYTES` | `16384` | 主代理可直接讀取不超過此大小的一般 `.log` 或 transcript 檔（情境整潔守衛的例外）。設為 `0` 則停用例外。 |
+| `AGY_MITOSIS_WORKER_MODEL` | `flash` | 僅適用 agy，直接讀取環境變數（沒有 `CLAUDE_` 或 `CODEX_` 形式）。worker 模型：`flash`（預設）或 `gemini-helium-low` / `gemini-helium-medium` / `gemini-helium-high`（可填 id 或顯示名稱）。hook 會把顯示名稱（例如 `Gemini Helium (Medium)`）寫入 worker 的 `invoke_subagent` `Model`，`run_workflow` 的 `agent(model=...)` 也接受所選的 Helium worker。路由層級仍是 flash，scout 仍是 `flash_lite`。Google 建議由 Neon 規劃、Helium 以平行子代理執行。agy 1.6.1 上，agent 定義裡的 `model:` 優先於 hook 寫入的 `Model`，因此內建的 `flash-worker`（`model: flash`）在我們的 headless 實測中會忽略 Helium 標籤。外掛因此另附 `flash-worker-helium`，內容與工具和 `flash-worker` 相同，但沒有 `model:` 行。當 `AGY_MITOSIS_WORKER_MODEL` 選了 Helium 等級，hook 會把 worker 的 `TypeName` 改成 `flash-worker-helium` 並寫入標籤作為 `Model`，子代理實際跑的是 `gemini-helium-medium`。沒設環境變數時，`flash-worker` 維持 `model: flash`。在我們 agy 1.6.1 的實測中，`flash` 解析為 `gemini-4-hydrogen-tiered-high`，`flash_lite` 解析為 `gemini-3.5-flash-lite`（取自子代理 transcript，實際可能因帳號而異）。 |
 | `AGY_MITOSIS_PRIMARY_ADVICE` | `1` | 僅適用 agy。設為 `0` 可關閉單行提示：當主核為 XHigh（Extra High）等級或 Orchestrator 模型時，建議改用 High 等級（SessionStart 一次，PreInvocation 每個對話一次）。此機制不會封鎖派工。 |
 | `AGY_MITOSIS_TURN_NUDGE_SECONDS` | `300` | 僅適用 agy。使用者送出請求後經過此秒數，若該請求期間已派出過子代理，hook 會提醒尖端模型立即以現有證據產出交付物，每個請求只提醒一次。設為 `0` 則停用，無效值使用預設值。此機制不會封鎖任何操作。 |
 | `*_MITOSIS_ALLOW_DIRECT_FASTPATH` | `0` | 設為 `1` 時停用快捷修改預算（等同 `*_MITOSIS_FASTPATH_MODE=off`，且不追蹤）。 |

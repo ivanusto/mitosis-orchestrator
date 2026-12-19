@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.10.0 - 2026-12-19
+
+Gemini Helium support, an optional Helium worker on agy, and a new Codex default primary.
+
+**After updating.** On agy, start a new session. On Claude Code, start a new session. On Codex, run `codex plugin add mitosis-orchestrator@mitosis-orchestrator` and accept the hook review. To keep the cheaper Codex primary, set `CODEX_MITOSIS_PRIMARY_MODEL=gpt-6.2-sol`.
+
+### Added
+- Gemini Helium (Google DeepMind, 2026-12-19). In agy 1.6.1 the ids are `gemini-helium-low`, `gemini-helium-medium`, `gemini-helium-high` and `gemini-helium-xhigh` (labels `Gemini Helium (Low)` and so on). Medium, High, XHigh and the bare name count as frontier primaries, Low does not. Vendor-reported: 1.50 USD input and 7.50 USD output per million tokens, 1M context, the same top Intelligence Index score as Hydrogen at default thinking with 40% or more fewer output tokens, xhigh 55 against Hydrogen 50. The agy default primary stays `Gemini 4 Hydrogen (High)`.
+- `AGY_MITOSIS_WORKER_MODEL` (agy only): `flash` (default) or `gemini-helium-low` / `gemini-helium-medium` / `gemini-helium-high` (id or label). The hook writes the display label into the `invoke_subagent` `Model` of workers (agy 1.6.1 takes labels such as `Gemini Helium (Medium)`, checked in a headless run where the subagent ran `gemini-helium-medium`). The routing tier stays flash, scouts stay `flash_lite`, and `run_workflow` `agent(model=...)` also accepts the chosen Helium worker. It is read straight from the environment, with no `CLAUDE_` or `CODEX_` form. On agy 1.6.1 an agent definition's `model:` wins over the `Model` that the hook writes, so the stock `flash-worker` (`model: flash`) ignored a Helium label in our headless runs. The plugin therefore also ships `flash-worker-helium`, the same body and tools as `flash-worker` but with no `model:` line. When `AGY_MITOSIS_WORKER_MODEL` selects a Helium level, the hook rewrites a worker's `TypeName` to `flash-worker-helium` and writes the label as `Model`, and the subagent then ran `gemini-helium-medium`. Without the variable, `flash-worker` keeps `model: flash`. In our runs on agy 1.6.1, `flash` resolved to `gemini-4-hydrogen-tiered-high` and `flash_lite` to `gemini-3.5-flash-lite` (seen in subagent transcripts, may vary by account).
+
+### Changed
+- The default Codex primary is now `gpt-6.3-astra` (was `gpt-6.2-sol`), matching Codex 0.178, which makes GPT-6.3 Astra the default for new chats without a configured model. It costs four times as much: list price 8 / 0.40 / 40 per million tokens (input / cached / output) against 2 / 0.10 / 10 for `gpt-6.2-sol`. `gpt-6.2-sol` remains supported: set `CODEX_MITOSIS_PRIMARY_MODEL=gpt-6.2-sol` or the Codex config `model` to keep it. The `persistent` effort level exists on 6.3 Astra, but the plugin does not pin subagents to it (worker and scout effort overrides still accept only low, medium, high, xhigh, max and minimal).
+- Plugin manifest descriptions rewritten for the current model families.
+
+### Compatibility
+- Verified on Claude Code 2.1.353, Codex 0.179.0 and agy 1.6.1 (fixtures added for each, compat table updated).
+- Claude Code 2.1.353: a SubagentStop for a subagent that reports through `SubagentHandback` now carries the report in `last_assistant_message` and can block it. The PreToolUse handback check still runs first and shares one rewrite per subagent with SubagentStop, so a malformed report is sent back once, not twice (checked in a headless auto mode run).
+- Codex 0.179: the hook-trust oracle passes, so doctor lists 0.179 in `CODEX_TRUST_VERIFIED`. With `gpt-6.3-astra` as primary the explorer ran `gpt-6-luna` and the worker `gpt-6.1-terra`, both `pin_verified`.
+- agy 1.6.1: the native `hooks.json` (with PreInvocation) still loads and payload shapes are unchanged. `scripts/sanitize-payloads.py` keeps Gemini Helium labels and `flash-worker-helium`.
+
 ## 2.9.2 - 2026-12-13
 
 Files the Claude Code primary edits through Bash count toward the direct-edit budget. Verified on Claude Code 2.1.346.
