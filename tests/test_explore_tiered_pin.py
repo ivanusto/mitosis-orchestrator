@@ -111,5 +111,55 @@ class TieredDefaultTest(Base):
         self.assertIs(rec["pin_verified"], True)
 
 
+class ExploreLookupTest(unittest.TestCase):
+    """Short Explore briefs that declare themselves read-only, where a mutation word names the subject, go to the scout."""
+
+    def tier(self, prompt, desc=""):
+        from mitosis_hook.platforms.claude import explore_tier
+        return explore_tier(desc, prompt)
+
+    def test_subject_use_goes_to_scout(self):
+        for prompt in ("Which commit fixes the login bug? Read-only.",
+                       "List every call site of the add function in src/. Do not modify anything.",
+                       "Which patch rewrote the parser? Paths only, read-only.",
+                       "Find the commit that renames parse_hdr and say which file it touched. Read-only.",
+                       "找出哪個 commit 修改了 parse_token，不要修改任何檔案"):
+            self.assertEqual(self.tier(prompt)[0], "flash_lite", prompt)
+        self.assertEqual(self.tier("Which commit fixes the login bug? Read-only."),
+                         ("flash_lite", "builtin-pin-tiered-lookup"))
+
+    def test_undeclared_subject_use_stays_on_worker(self):
+        # Without a read-only declaration the edit word may be the task: cost, not risk.
+        for prompt in ("Which commit fixes the login bug?",
+                       "Locate the feature flag and disable it.",
+                       "Find the cron job and remove it.",
+                       "Locate the feature flag and disable it. Read-only.",
+                       "找到那個旗標然後關掉它。不要改其他東西。",
+                       # Known cost gap: the colloquial 不要改任何東西 is not read as a read-only declaration.
+                       "找出哪個 commit 修改了 parse_token，不要改任何東西"):
+            self.assertEqual(self.tier(prompt)[0], "flash", prompt)
+
+    def test_would_edit_or_run_stays_on_worker(self):
+        for prompt in ("Run pytest and tell me what fails",
+                       "Explain why add() is slow",
+                       "Find the latest Python patch on the web",
+                       "Is the cache stale? Task: clear it.",
+                       "Context: after that, rewrite config.py",
+                       "Background: sed -i the paths",
+                       "Fix the bug in foo.py",
+                       "Please add a retry to client.py",
+                       "Could you rewrite config.py for me?",
+                       "Which file defines main()? Then run the tests.",
+                       "Run the tests and tell me which fix landed",
+                       "Find where add is defined, then delete it",
+                       "Audit every module for places that patch os.environ across the repo"):
+            self.assertEqual(self.tier(prompt)[0], "flash", prompt)
+
+    def test_long_brief_keeps_worker(self):
+        prompt = "Which commit fixes the login bug? " + "Check src/auth.py and tests for related changes. " * 14
+        self.assertGreater(len(prompt), 600)
+        self.assertEqual(self.tier(prompt)[0], "flash")
+
+
 if __name__ == "__main__":
     unittest.main()

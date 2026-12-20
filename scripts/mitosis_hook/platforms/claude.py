@@ -33,7 +33,9 @@ from ..report import (
     store_report_problem,
 )
 from ..pin_verify import claude_handback_report, claude_transcript_models, record_pin_verdict, record_resolved_model_verdict
-from ..routing import NUMBERED_RULE_RE, decide_subagent, find_mutation, needs_web
+from ..routing import (EXECUTION_RE, NUMBERED_RULE_RE, _blank_run_objects, decide_subagent, find_heavy,
+                       find_lite, find_mutation, find_polite_request, find_run_command, find_run_directive, find_run_task,
+                       find_shell_mutation, needs_web)
 from ..state import (
     apply_escalation,
     escalation_for_record,
@@ -308,9 +310,53 @@ _EXPLORE_ANALYSIS_RE = re.compile(
     re.IGNORECASE)
 
 
-def _pin_explore_tiered(payload: Dict[str, Any], args: Dict[str, Any], description: str, workspace: str,
-                        prompt: str) -> Optional[Dict[str, Any]]:
-    """Default mode: route the built-in Explore by prompt. None when the router picks neither scout nor worker."""
+# Rules that send a prompt to flash because it "would edit". Explore has no Edit or Write tools, so on a short
+# read-only brief the matched word usually names the subject ("find where `add` is defined"), not the task.
+# Only "mutation" is relaxed: trailing-imperative, scout-imperative and polite-request fire on an action clause
+# ("Task: clear it.", "Could you add ..."), which is a real request, so those stay on the worker model.
+_EXPLORE_EDIT_RULES = frozenset({"mutation"})
+_CLAUSE_SPLIT_RE = re.compile(r"[.?!;:\n,，。；：！？]+")
+_LEAD_FILLER_RE = re.compile(
+    r"^\W*(?:(?:and|then|also|please|pls|just|so|next|after that|afterwards|finally|to|you should|you must|you need to|"
+    r"if so|if not|if yes|if it(?:'s| is)|otherwise|如果是|若是|如果有|若有|如果不是|是的話|是的话|否則|否则|就|則|则|"
+    r"(?:could|can|would|will)\s+you|i\s+(?:need|want)\s+you\s+to|go ahead and|let's|lets|"
+    r"並|并|然後|然后|再|請|请|順便|顺便|幫我|帮我)\s*)*", re.IGNORECASE)
+
+
+def _imperative_mutation(text: str) -> bool:
+    """A mutation verb that opens its clause ("Fix X", "then rewrite Y") is a command, not a subject."""
+    for clause in _CLAUSE_SPLIT_RE.split(text):
+        stripped = _LEAD_FILLER_RE.sub("", clause)
+        hit = find_mutation(stripped)
+        if hit and stripped.lower().startswith(hit.lower()):
+            return True
+        # "Find the flag and disable it", "找到後關掉": a mutation verb joined to a lookup is a second command.
+        if hit and re.search(r"(?:\b(?:and|then|also)\s+|然後|然后|並且|并且|並|并|再|後|后)\s*" + re.escape(hit.split()[-1]),
+                             stripped, re.IGNORECASE):
+            return True
+    return False
+_EXPLORE_LOOKUP_MAX = 600
+
+
+def _explore_lookup_only(description: str, prompt: str) -> bool:
+    """A short Explore brief with no web, analysis, heavy or execution signal: the edit word is only a subject."""
+    text = f"{description}\n{prompt}"
+    if len(text) > _EXPLORE_LOOKUP_MAX:
+        return False
+    if needs_web(text) or _EXPLORE_ANALYSIS_RE.search(text) or _imperative_mutation(text):
+        return False
+    blanked = _blank_run_objects(text)
+    if (find_heavy(text, find_lite(text) is not None) or EXECUTION_RE.search(blanked) or find_run_directive(text)
+            or find_run_command(text) or find_run_task(text) or find_shell_mutation(text) or find_polite_request(text)):
+        return False
+    return True
+
+
+def explore_tier(description: str, prompt: str, workspace: str = "") -> Optional[Tuple[str, str]]:
+    """(tier, rule) for a built-in Explore call routed by prompt, or None when the router picks neither tier.
+
+    Pure: no state, no payload. The routing eval scores Explore cases through this function.
+    """
     decision = decide_subagent({"TypeName": "", "Role": description, "Prompt": prompt,
                                 "Workspace": workspace, "Model": "inherit"})
     if decision.tier not in ("flash_lite", "flash"):
@@ -322,6 +368,20 @@ def _pin_explore_tiered(payload: Dict[str, Any], args: Dict[str, Any], descripti
         tier, rule = "flash", "builtin-pin-tiered-web"
     elif tier == "flash_lite" and _EXPLORE_ANALYSIS_RE.search(f"{description}\n{prompt}"):
         tier, rule = "flash", "builtin-pin-tiered-analysis"
+    elif (tier == "flash" and decision.rule in _EXPLORE_EDIT_RULES and "prompt declares read-only" in decision.reason
+          and _explore_lookup_only(description, prompt)):
+        # Only when the brief itself says read-only: an undeclared "find X and remove it" stays on the worker.
+        tier, rule = "flash_lite", "builtin-pin-tiered-lookup"
+    return tier, rule
+
+
+def _pin_explore_tiered(payload: Dict[str, Any], args: Dict[str, Any], description: str, workspace: str,
+                        prompt: str) -> Optional[Dict[str, Any]]:
+    """Default mode: route the built-in Explore by prompt. None when the router picks neither scout nor worker."""
+    routed = explore_tier(description, prompt, workspace)
+    if routed is None:
+        return None
+    tier, rule = routed
     reason = f"built-in Explore routed to tier {tier} by prompt (CLAUDE_MITOSIS_PIN_BUILTINS=0 disables)"
     return _explore_pin(payload, args, description, workspace, tier, rule, reason)
 

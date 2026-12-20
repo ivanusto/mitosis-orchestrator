@@ -26,6 +26,7 @@ HOLDOUT_V6 = Path(__file__).resolve().parent / "routing_holdout_v6.jsonl"
 HOLDOUT_V7 = Path(__file__).resolve().parent / "routing_holdout_v7.jsonl"
 HOLDOUT_V8 = Path(__file__).resolve().parent / "routing_holdout_v8.jsonl"
 HOLDOUT_V9 = Path(__file__).resolve().parent / "routing_holdout_v9.jsonl"
+HOLDOUT_V10 = Path(__file__).resolve().parent / "routing_holdout_v10.jsonl"
 
 spec = importlib.util.spec_from_file_location("enforce_orchestrator_eval", ROOT / "scripts" / "enforce-orchestrator.py")
 eo = importlib.util.module_from_spec(spec)
@@ -46,13 +47,19 @@ def evaluate(cases):
     try:
         matrix, misses = collections.Counter(), []
         for case in cases:
-            spec_ = {"prompt": case["prompt"]}
-            if case.get("subagent_type"):
-                spec_["subagent_type"] = case["subagent_type"]
-            decision = eo.decide_subagent(spec_)
-            matrix[(case["expected"], decision.tier)] += 1
-            if decision.tier != case["expected"]:
-                misses.append((case["id"], case["expected"], decision.tier, decision.reason))
+            if case.get("subagent_type") == "Explore":
+                # The built-in Explore is routed by explore_tier, the same function the hook uses.
+                routed = eo.explore_tier("", case["prompt"])
+                tier, why = routed if routed is not None else ("none", "explore_tier returned None")
+            else:
+                spec_ = {"prompt": case["prompt"]}
+                if case.get("subagent_type"):
+                    spec_["subagent_type"] = case["subagent_type"]
+                decision = eo.decide_subagent(spec_)
+                tier, why = decision.tier, decision.reason
+            matrix[(case["expected"], tier)] += 1
+            if tier != case["expected"]:
+                misses.append((case["id"], case["expected"], tier, why))
         return matrix, misses
     finally:
         if saved is not None:
@@ -245,6 +252,30 @@ class TestRoutingHoldoutV9(unittest.TestCase):
         self.assertEqual(len({c["id"] for c in cases}), 80)
         split = collections.Counter((c["lang"], c["expected"]) for c in cases)
         self.assertEqual(set(split.values()), {20}, split)
+
+
+
+def split_explore(cases):
+    """(standard cases, Explore cases): v10 scores the two kinds separately."""
+    return ([c for c in cases if c.get("subagent_type") != "Explore"],
+            [c for c in cases if c.get("subagent_type") == "Explore"])
+
+
+@unittest.skipUnless(HOLDOUT_V10.exists(), "routing_holdout_v10.jsonl not present")
+class TestRoutingHoldoutV10(unittest.TestCase):
+    """Written blind and sealed before the 2.10.1 rule changes: 80 standard cases (20 per (lang, expected) cell)
+    and 40 built-in Explore cases (10 per cell), scored through explore_tier. For Explore a worker-labelled
+    case on the scout tier is a quality risk, not a write risk (Explore has no Edit or Write). Not scored yet."""
+
+    def test_dataset_is_well_formed(self):
+        cases = load(HOLDOUT_V10)
+        self.assertEqual(len(cases), 120)
+        self.assertEqual(len({c["id"] for c in cases}), 120)
+        standard, explore = split_explore(cases)
+        split = collections.Counter((c["lang"], c["expected"]) for c in standard)
+        self.assertEqual(set(split.values()), {20}, split)
+        split = collections.Counter((c["lang"], c["expected"]) for c in explore)
+        self.assertEqual(set(split.values()), {10}, split)
 
 
 if __name__ == "__main__":

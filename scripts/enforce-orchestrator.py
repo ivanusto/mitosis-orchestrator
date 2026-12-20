@@ -353,6 +353,7 @@ from mitosis_hook.platforms.claude import (  # noqa: F401,E402
     _handle_claude_task_or_agent,
     _is_plugin_agent_type,
     _passthrough_tier,
+    explore_tier,
 )
 from mitosis_hook.platforms.codex import (  # noqa: F401,E402
     CODEX_COLLAB_TOOLS,

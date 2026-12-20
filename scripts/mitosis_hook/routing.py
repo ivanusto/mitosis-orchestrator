@@ -29,7 +29,7 @@ MUTATION_RE = re.compile(
 # docstring", "...and push"); elsewhere they are usually nouns or prose.
 IMPERATIVE_VERBS = (
     r"add|apply|bump|commit|push|install|uninstall|wire(?: up)?|set|change|update|upgrade|downgrade|"
-    r"write|create|move|revert|roll(?: \w+){0,2} back|rollback|merge|rebase|format|deploy|publish|release|tag|adjust|tweak|convert|switch|port|lint|typecheck|type-check|reformat"
+    r"write|create|move|revert|roll(?: \w+){0,2} back|rollback|merge|rebase|format|deploy|publish|release|tag|adjust|tweak|convert|switch|port|lint|typecheck|type-check|reformat|renew|rotate|regenerate|reissue|revoke|restart|reboot|enable|disable"
 )
 
 
@@ -735,7 +735,10 @@ SHELL_MUTATION_RE = re.compile(
     r"\bfind\b[^|;\n]*\s-delete\b|"
     r"\btruncate\s+-\w*s\b|"
     r"\bdd\b[^|;\n]*\bof=(?!/dev/null\b)\S|"
-    r"(?:^|[|;&\n`]\s*)(?:sudo\s+)?(?:rm|mv|chmod|chown|unlink|shred)\s+\S",
+    r"(?:^|[|;&\n`]\s*|\b(?:and|then|also|please|to)\s+)(?:sudo\s+)?(?:rm|mv|chmod|chown|unlink|shred)\s+\S|"
+    r"(?<!the )(?<!a )(?<!的)\bgit\s+(?:-C\s+\S+\s+)?(?:revert|reset|rebase|cherry-pick|clean|restore|push|am|apply|rm|mv|"
+    r"checkout\s+(?:-[bBf]\b|--)|stash\s+(?:drop|pop|clear)|branch\s+-[dDmM]\b|tag\s+-[dfa]\b|"
+    r"commit\s+(?:-\S|it\b|the\b)|merge\s+(?:--\S+\s+)?(?:it\b|-\S|origin\b|upstream\b))",
     re.IGNORECASE,
 )
 
@@ -823,6 +826,39 @@ _NON_IMPERATIVE_START_RE = re.compile(
 )
 
 
+# An informational label ("Sources: ...", "背景：...") only describes the task. Its remainder is an action only
+# when it holds a real mutation verb or an execution signal. Task, Goal, Todo, Action, Next, Fix, Steps are not labels.
+_INFO_LABEL_RE = re.compile(
+    r"^\W*(?:sources?|references?|refs?|background|context|notes?|see also|breadth|thoroughness|scope|today|date|repo|"
+    r"subject|背景|來源|来源|參考|参考|備註|备注|範圍|范围)\s*[:：]\s*(?P<rest>.*)$",
+    re.IGNORECASE | re.DOTALL,
+)
+_PATHLIKE_TOKEN_RE = re.compile(
+    r"^[`'\"(\[]*(?:[a-z][a-z0-9+.-]*://\S+|(?:\.{0,2}/|~/)?[\w@.-]+(?:/[\w@.%#?=&~+-]*)+/?|[\w@-]+(?:\.[\w@-]+)*\.[A-Za-z0-9]{1,8})"
+    r"[`'\")\].:;]*$",
+    re.IGNORECASE,
+)
+
+
+# "if so, renew it": a conditional instruction, also inside an informational label.
+_CONDITIONAL_LEAD_RE = re.compile(
+    r"^\W*(?:if so|if not|if yes|if it(?:'s| is)|if they(?:'re| are)|if (?:needed|necessary|expired|stale)|otherwise|"
+    r"如果是|若是|如果有|若有|如果不是|若不是|是的話|是的话|否則|否则)\s*[,，]?\s*(?:then\s+|就\s*|則\s*|则\s*)?(?P<rest>.+)$",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def _is_path_list_clause(clause: str) -> bool:
+    """True when a clause is only paths, URLs or file names joined by commas, "and"/"or" or whitespace."""
+    tokens = [t for t in re.split(r"[\s,，、]+", clause.strip()) if t and t.lower() not in ("and", "or", "&", "及", "和", "與", "与")]
+    return bool(tokens) and all(_PATHLIKE_TOKEN_RE.match(t) for t in tokens)
+
+
+def _has_execution_signal(text: str) -> bool:
+    return bool(EXECUTION_RE.search(_blank_run_objects(text)) or find_run_directive(text) or find_run_command(text)
+                or find_run_task(text) or find_shell_mutation(text))
+
+
 def _is_question_clause(clause: str, terminator: str) -> bool:
     return (terminator.strip()[:1] in ("?", "？") or bool(_QUESTION_START_RE.search(clause))
             or bool(_QUESTION_CJK_RE.search(clause)) or bool(_QUESTION_AUX_RE.search(clause))
@@ -856,7 +892,17 @@ def find_trailing_imperative(text: str) -> Optional[str]:
             continue
         if not seen_question:
             continue
-        if _COURTESY_RE.match(clause) or _REFERENCE_RE.match(clause):
+        if _COURTESY_RE.match(clause) or _REFERENCE_RE.match(clause) or _is_path_list_clause(clause):
+            continue
+        label = _INFO_LABEL_RE.match(clause)
+        if label:
+            rest = label.group("rest").replace("․", ".")
+            if find_mutation(rest) or _has_execution_signal(rest) or _opening_clause_action(rest):
+                # "Note: clear it" opens with an action; "Sources: prefer python.org" does not.
+                return clause.replace("․", ".")[:60]
+            cond = _CONDITIONAL_LEAD_RE.match(rest)
+            if cond and not _TRAILING_READONLY_RE.match(cond.group("rest")) and _opening_clause_action(cond.group("rest")):
+                return clause.replace("․", ".")[:60]
             continue
         if _TRAILING_READONLY_RE.search(clause) and not _RO_COMPOUND_ACTION_RE.search(clause):
             continue
@@ -1067,6 +1113,26 @@ WEB_NEED_RE = re.compile(
 )
 
 
+# The newest version of outside software is only known online ("latest Python 3 release", "check nodejs.org",
+# "on PyPI", 最新版本). A local tag, branch, commit or our own package version is a read.
+OUTSIDE_VERSION_RE = re.compile(
+    r"\b(?:latest|newest|current)\s+(?:[\w.+-]+\s+){0,3}?(?:release|version)s?\b"
+    r"(?![^.\n?]{0,40}\b(?:tag|branch|commit|in (?:this|the|our) repo|in git|here)\b)|"
+    r"\b(?:newest|latest)\b[^.\n?]{0,30}\bon (?:pypi|npm(?:js)?|crates\.io|docker hub)\b|"
+    r"\b(?:check|prefer|consult|see|use|on|from|at)\s+(?:https?://)?(?:www\.)?[\w-]+\.(?:com|org|net|io|dev)\b(?![\w.-]*\.\w)|"
+    r"\b(?:on|from) (?:pypi|npm(?:js)?|the npm registry|crates\.io|docker hub|github releases)\b|"
+    r"(?<![檔档文件案專专項项目庫库])最新(?:的)?(?:穩定|稳定)?(?:版本?|發行|发行|版號|版号)(?![^。？?\n]{0,10}(?:檔|档|文件|設定|设定))",
+    re.IGNORECASE,
+)
+_OWN_VERSION_RE = re.compile(r"\b(?:our|this|the)\s+(?:package|project|repo|app)(?:'s)?\b|\bof (?:our|this) \w+|"
+                            r"(?:哪個|哪个|哪支|哪一個)(?:檔案|档案|文件|檔|档)|專案|项目|本專案|本项目", re.IGNORECASE)
+
+
+def _outside_version(text: str) -> bool:
+    """True for a question about the newest version of outside software (needs the web)."""
+    return bool(OUTSIDE_VERSION_RE.search(text)) and not (
+        _OWN_VERSION_RE.search(text) and not re.search(r"\.(?:com|org|net|io|dev)\b|pypi|npm|上網|上网|官網|官网", text, re.I))
+
 # A local file or path named like a doc ("CHANGELOG", "docs/guide.md", "CHANGELOG.md") is a read, not a web lookup.
 _LOCAL_PATH_RE = re.compile(r"(?<![\w:/.-])(?:\./|\.\./|~/)?[\w.-]+(?:/[\w.-]*)+")
 _DOMAINISH_RE = re.compile(r"^(?:www\.|[\w-]+\.(?:com|org|net|io|dev|app|ai|co|edu|gov|tw|jp)\b)", re.IGNORECASE)
@@ -1134,7 +1200,8 @@ def _external_docs(text: str) -> Optional[str]:
 
 def needs_web(text: str) -> bool:
     """True when text asks for web access or a docs lookup (a scout has no web)."""
-    return bool(WEB_NEED_RE.search(text) or DOCS_LOOKUP_RE.search(_blank_local_docs(text)) or _external_docs(text))
+    return bool(WEB_NEED_RE.search(text) or DOCS_LOOKUP_RE.search(_blank_local_docs(text)) or _external_docs(text)
+                or _outside_version(text))
 
 
 # A run that is still asked for after the how-to-run phrases are blanked: "...and run it", "execute them", 跑一次.
@@ -2215,7 +2282,7 @@ def _decide_by_rules(subagent: Dict[str, Any], use_role: bool = True) -> Tuple[D
         return done(_rule_decision("flash", None, "self-type", "self type carries the full tool set"))
     if requested in ALLOWED_SUBAGENT_MODELS:
         return done(_rule_decision(requested, None, "explicit-model", "explicit model honoured"))
-    if DOCS_LOOKUP_RE.search(_blank_local_docs(text)) or _external_docs(text):
+    if DOCS_LOOKUP_RE.search(_blank_local_docs(text)) or _external_docs(text) or _outside_version(text):
         return done(_rule_decision("flash", None, "docs-lookup", "docs or web lookup needs web access"))
     trailing = find_trailing_imperative(prompt) or _action_sentence(prompt) or _action_sentence(_strip_sequencers(prompt))
     if trailing:

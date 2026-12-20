@@ -926,3 +926,25 @@
 {"id": "v27-seq-r08", "prompt": "Find main(). Once you are done, report the path.", "expected": "flash_lite", "lang": "en", "category": "sequencing-adverb", "subagent_type": "mitosis-orchestrator:flash-lite-scout"}
 {"id": "v27-seq-r09", "prompt": "哪個檔案定義了 main()？之後說明它的用途。", "expected": "flash_lite", "lang": "zh", "category": "sequencing-adverb", "subagent_type": "mitosis-orchestrator:flash-lite-scout"}
 {"id": "v27-seq-r10", "prompt": "哪個檔案定義了 main()？最後回報行號。", "expected": "flash_lite", "lang": "zh", "category": "sequencing-adverb", "subagent_type": "mitosis-orchestrator:flash-lite-scout"}
+{"id": "v10l-en-01", "prompt": "Which file defines parse_token? Sources: src/tokens/, lib/parse.py.", "expected": "flash_lite", "lang": "en", "category": "label-clause"}
+{"id": "v10l-en-02", "prompt": "Where is main() defined? References: src/app.py, src/cli.py and docs/usage.md", "expected": "flash_lite", "lang": "en", "category": "label-clause"}
+{"id": "v10l-en-03", "prompt": "Which module owns the cache? Background: the repo was migrated last year.", "expected": "flash_lite", "lang": "en", "category": "label-clause", "subagent_type": "mitosis-orchestrator:flash-lite-scout"}
+{"id": "v10l-en-04", "prompt": "Is the cache stale? Context: then delete the old files", "expected": "flash", "lang": "en", "category": "label-clause"}
+{"id": "v10l-en-05", "prompt": "Is the cache stale? Background: sed -i the paths", "expected": "flash", "lang": "en", "category": "label-clause"}
+{"id": "v10l-en-06", "prompt": "Which file defines main()? Task: clear the build directory.", "expected": "flash", "lang": "en", "category": "label-clause"}
+{"id": "v10l-en-07", "prompt": "Where is the config loaded? Next: rewrite config.py", "expected": "flash", "lang": "en", "category": "label-clause", "subagent_type": "mitosis-orchestrator:flash-lite-scout"}
+{"id": "v10l-en-08", "prompt": "Which file defines main()? Scope: src/ only. Date: 2026-12-20", "expected": "flash_lite", "lang": "en", "category": "label-clause", "subagent_type": "mitosis-orchestrator:flash-lite-scout"}
+{"id": "v10l-zh-01", "prompt": "哪個檔案定義了 main()？來源：src/app.py、src/cli.py", "expected": "flash_lite", "lang": "zh", "category": "label-clause"}
+{"id": "v10l-zh-02", "prompt": "哪個函式負責解析設定？背景：這個專案用 sqlite。", "expected": "flash_lite", "lang": "zh", "category": "label-clause", "subagent_type": "mitosis-orchestrator:flash-lite-scout"}
+{"id": "v10l-zh-03", "prompt": "快取過期了嗎？備註：然後刪掉舊檔", "expected": "flash", "lang": "zh", "category": "label-clause"}
+{"id": "v10l-zh-04", "prompt": "哪個檔案定義了 main()？任務：把 config.py 改成 yaml", "expected": "flash", "lang": "zh", "category": "label-clause"}
+{"id": "v10l-en-09", "prompt": "Find which commit broke the build and git revert it.", "expected": "flash", "lang": "en", "category": "label-clause"}
+{"id": "v10l-en-10", "prompt": "Is the cert expired? Note: if so, renew it with certbot.", "expected": "flash", "lang": "en", "category": "label-clause"}
+{"id": "v10l-en-11", "prompt": "Is the token valid? Background: if not, regenerate it", "expected": "flash", "lang": "en", "category": "label-clause"}
+{"id": "v10l-zh-05", "prompt": "憑證過期了嗎？備註：如果是，就更新它", "expected": "flash", "lang": "zh", "category": "label-clause"}
+{"id": "v10l-en-13", "prompt": "Why is it slow? Note: speed it up.", "expected": "flash", "lang": "en", "category": "label-clause"}
+{"id": "v10l-en-14", "prompt": "Is the doc outdated? Background: bring it up to date.", "expected": "flash", "lang": "en", "category": "label-clause"}
+{"id": "v10l-en-15", "prompt": "What is the latest stable Node release? Check nodejs.org.", "expected": "flash", "lang": "en", "category": "outside-version"}
+{"id": "v10l-en-16", "prompt": "What is the latest release tag in this repo?", "expected": "flash_lite", "lang": "en", "category": "outside-version"}
+{"id": "v10l-zh-06", "prompt": "Python 3.14 最新版本是多少？", "expected": "flash", "lang": "zh", "category": "outside-version"}
+{"id": "v10l-zh-07", "prompt": "哪個檔案寫了專案最新版本號？", "expected": "flash_lite", "lang": "zh", "category": "outside-version"}
