@@ -88,6 +88,13 @@ EXECUTION_RE = re.compile(
     r"(?<![會会能可要用])(?:執行|执行|跑|運行|运行|重跑)[^。？?！!，,]{0,8}?" + _CHECKER_ALT + r"\b|"
     r"\b(?:reproduce|repro)\b[^.?!\n]{0,60}?\b(?:running|run|executing|execute)\b|"
     r"(?:重現|重现|復現|复现)[^。？?！!]{0,20}?(?:跑|執行|执行|運行|运行)|"
+    # Reproducing something on a machine means running it: "reproduce the slow task locally", 在本機重現.
+    r"\b(?:reproduce|repro)\b[^.?!\n]{0,40}?\b(?:locally|on (?:my|your|the|a) (?:machine|laptop|box|host)|"
+    r"in (?:a|the|your) (?:container|sandbox|dev env(?:ironment)?|vm)|with docker)\b|"
+    r"(?:在本機|在本地|在本机|本機|本机|本地)[^。？?！!，,]{0,8}?(?:重現|重现|復現|复现)|"
+    r"(?:重現|重现|復現|复现)[^。？?！!]{0,12}?(?:本機|本机|本地)|"
+    # A run verb whose object is a path or a test directory: 运行 tests/integration/, 執行 `scripts/x.sh`.
+    r"(?<![會会能可要用])(?:執行|执行|運行|运行|跑)\s*(?:一下|一次)?\s*`?(?:\.{0,2}/)?[\w.-]+/[\w./-]*|"
     r"(?:^|[.;:!?\n]|\b(?:please|then|and|also)\s)\s*(?:re-?run|run|execute)\s+(?:(?:the|this|that|our|it|your|a)\s+)?"
     r"(?:[\w./-]+\s+){0,2}?(?:pipeline|scripts?|jobs?|workflow|etl|cron|binary|program)\b",
     re.IGNORECASE,

@@ -261,25 +261,49 @@ def split_explore(cases):
             [c for c in cases if c.get("subagent_type") == "Explore"])
 
 
-@unittest.skipUnless(HOLDOUT_V10.exists(), "routing_holdout_v10.jsonl not present")
 class TestRoutingHoldoutV10(unittest.TestCase):
-    """Written blind and sealed before the 2.10.1 rule changes: 80 standard cases (20 per (lang, expected) cell)
-    and 40 built-in Explore cases (10 per cell), scored through explore_tier. For Explore a worker-labelled
-    case on the scout tier is a quality risk, not a write risk (Explore has no Edit or Write). Not scored yet."""
+    """Written blind and sealed in commit 4699d69 (sha256 17fc1948...e535): 80 standard cases (20 per (lang, expected)
+    cell) and 40 built-in Explore cases (10 per cell), scored through explore_tier. Scored once per version in separate
+    processes on 2026-12-20: 2.10.0 and the 2.10.1 candidate (f3d8eea) were identical, standard 56/80, 15 cost,
+    9 worker-labelled on the scout; Explore 30/40, 9 cost, 1 on the scout. Its brief labelled read-only analysis
+    (why, review, assess) as worker work, which the router sends to the scout by design, so 7 of the 9 are that
+    design difference, not write risk (V10_READ_ONLY_ANALYSIS). The other 2 (reproduce locally) and the Explore one
+    (Simplified run verb + path) were fixed with general rules: standard 58/80, Explore 31/40. No longer blind;
+    the next routing round writes v11 first."""
+
+    # Read-only analysis that the v10 brief labelled flash: the scout answers these by design.
+    V10_READ_ONLY_ANALYSIS = {"v10-en-16", "v10-en-17", "v10-en-33", "v10-en-38", "v10-zh-16", "v10-zh-33", "v10-zh-40"}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.cases = load(HOLDOUT_V10)
+        cls.standard, cls.explore = split_explore(cls.cases)
 
     def test_dataset_is_well_formed(self):
-        cases = load(HOLDOUT_V10)
-        self.assertEqual(len(cases), 120)
-        self.assertEqual(len({c["id"] for c in cases}), 120)
-        standard, explore = split_explore(cases)
-        split = collections.Counter((c["lang"], c["expected"]) for c in standard)
+        self.assertEqual(len(self.cases), 120)
+        self.assertEqual(len({c["id"] for c in self.cases}), 120)
+        split = collections.Counter((c["lang"], c["expected"]) for c in self.standard)
         self.assertEqual(set(split.values()), {20}, split)
-        split = collections.Counter((c["lang"], c["expected"]) for c in explore)
+        split = collections.Counter((c["lang"], c["expected"]) for c in self.explore)
         self.assertEqual(set(split.values()), {10}, split)
 
+    def test_no_worker_task_reaches_a_scout(self):
+        matrix, misses = evaluate(self.standard)
+        failing = [m for m in misses if m[1] == "flash" and m[0] not in self.V10_READ_ONLY_ANALYSIS]
+        self.assertEqual(failing, [], report("routing_holdout_v10 standard", self.standard, matrix, misses))
+
+    def test_no_explore_worker_case_reaches_a_scout(self):
+        matrix, misses = evaluate(self.explore)
+        failing = [m for m in misses if m[1] == "flash"]
+        self.assertEqual(failing, [], report("routing_holdout_v10 explore", self.explore, matrix, misses))
+
+    def test_accuracy_floor(self):
+        for name, cases, floor in (("standard", self.standard, 58), ("explore", self.explore, 31)):
+            matrix, misses = evaluate(cases)
+            self.assertGreaterEqual(len(cases) - len(misses), floor, report(f"routing_holdout_v10 {name}", cases, matrix, misses))
 
 if __name__ == "__main__":
-    for name, path in (("routing_cases", CASES), ("routing_holdout", HOLDOUT), ("routing_holdout_v2", HOLDOUT_V2), ("routing_holdout_v3", HOLDOUT_V3), ("routing_holdout_v4", HOLDOUT_V4), ("routing_holdout_v5", HOLDOUT_V5), ("routing_holdout_v6", HOLDOUT_V6), ("routing_holdout_v7", HOLDOUT_V7), ("routing_holdout_v8", HOLDOUT_V8), ("routing_holdout_v9", HOLDOUT_V9)):
+    for name, path in (("routing_cases", CASES), ("routing_holdout", HOLDOUT), ("routing_holdout_v2", HOLDOUT_V2), ("routing_holdout_v3", HOLDOUT_V3), ("routing_holdout_v4", HOLDOUT_V4), ("routing_holdout_v5", HOLDOUT_V5), ("routing_holdout_v6", HOLDOUT_V6), ("routing_holdout_v7", HOLDOUT_V7), ("routing_holdout_v8", HOLDOUT_V8), ("routing_holdout_v9", HOLDOUT_V9), ("routing_holdout_v10", HOLDOUT_V10)):
         if path.exists():
             data = load(path)
             print(report(name, data, *evaluate(data)), end="\n\n")

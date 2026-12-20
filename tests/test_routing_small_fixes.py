@@ -237,6 +237,23 @@ class LabelImperativeAndOutsideVersionTest(unittest.TestCase):
                        "哪個檔案寫了專案最新版本號？"):
             self.assertEqual(self.untyped(prompt), "flash_lite", prompt)
 
+    def test_reproducing_or_running_a_path_is_execution(self):
+        for prompt in ("Could you look at why the cron job is slow? Reproduce it locally if you can.",
+                       "Why is the import slow? Try to reproduce it in a container.",
+                       "為什麼匯入很慢？可以的話在本機重現看看。",
+                       "请在本地 docker compose 环境下运行 tests/integration/，告诉我哪些会失败。",
+                       "請執行 scripts/check.sh 然後告訴我輸出。"):
+            self.assertEqual(self.untyped(prompt), "flash", prompt)
+        from mitosis_hook.platforms.claude import explore_tier
+        self.assertEqual(explore_tier("", "请在本地 docker compose 环境下运行 tests/integration/，告诉我哪些会失败。")[0], "flash")
+
+    def test_reproduction_steps_as_a_topic_stay_scout(self):
+        for prompt in ("Where are the steps to reproduce documented? Just the file.",
+                       "Which issue has the reproduction steps for the crash? Report the issue number.",
+                       "Find which file defines the run_tests helper.",
+                       "找出 tests/integration/ 底下有哪些測試檔。"):
+            self.assertEqual(self.untyped(prompt), "flash_lite", prompt)
+
 
 if __name__ == "__main__":
     unittest.main()

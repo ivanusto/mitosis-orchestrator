@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.10.1 - 2026-12-20
+
+Routing fixes from a new blind test set (v10) and probes, plus a usage measurement. No CLI changes.
+
+**After updating.** On Claude Code, start a new session. On Codex, run `codex plugin add mitosis-orchestrator@mitosis-orchestrator` and accept the hook review. On agy, start a new session.
+
+### Measured (2026-11-30 to 2026-12-20, one user's Claude Code sessions, `mitosis-cost-report.py --fleet` and transcripts)
+- 134 CLI sessions, 1,186.81 USD at list price. Subagents were 3.5% of it (41.51 USD), all pinned: 70 flash-worker dispatches on sonnet, 11 built-in Explore calls on sonnet or haiku by prompt, and 105 built-in web-fetch calls on haiku (not pinned by this plugin). The primary was 96.5% (cache reads 578, cache writes 339, output 229 USD), and 78% of its tool calls were Bash. Dispatch rate 1.2% of primary tool calls.
+- Re-pricing the subagents' tokens on the primary model (an arithmetic upper bound, assuming the primary would spend the same tokens) gives about 24.8 USD saved, 2.1% of the total. About 5.8 million tokens of subagent context (the final context of each subagent) never entered the primary. The plugin's value is context protection; the primary model, its effort and session length remain the cost levers.
+- Routing in the hook debug logs since 11/30 (130 decisions): no worker task sent to a scout, no escalation, no `scout-unproven`. Of 79 real built-in Explore prompts since 10/19, 71 ran on sonnet; on inspection almost all were long, "very thorough" audits or web fact-checks that belong there. 2.10.1 moves 1 of the 79 to haiku.
+
+### Changed
+- Built-in Explore: a short brief (600 characters or less) that declares itself read-only, where the only worker signal is a mutation word naming the subject ("find where `add` is defined", "which commit fixes X"), now runs on the scout model (rule `builtin-pin-tiered-lookup`). A mutation verb that opens a clause or follows and/then ("find the flag and disable it") keeps the worker model, as do web, analysis, heavy and execution signals. `explore_tier()` is the pure function behind the Explore pin; the routing eval scores Explore cases through it.
+- Informational label clauses ("Sources:", "Context:", "Note:", 背景, 來源, ...) and clauses that only list paths no longer count as action clauses after a question, unless the remainder holds a mutation verb, an execution signal, an opening imperative ("Note: clear it") or a conditional instruction ("Note: if so, renew it").
+
+### Fixed (worker tasks that 2.10.0 sent to the scout)
+- Writing git commands after a lookup ("find which commit broke the build and git revert it"; also reset, rebase, cherry-pick, clean, restore, push, `branch -D`, `stash drop`) and `rm`/`mv`/`chmod` after and/then.
+- Missing action verbs: renew, rotate, regenerate, reissue, revoke, restart, reboot, enable, disable.
+- An action after an informational label ("Is the index stale? Context: rebuild it.").
+- Questions about the newest version of outside software ("latest Python 3 release", "check nodejs.org", "on PyPI", 最新版本) need the web; a local tag, branch or our own package version does not.
+- Reproducing on a machine ("reproduce it locally", "in a container", 在本機重現) and a run verb whose object is a path (运行 tests/integration/, 執行 scripts/x.sh) are execution.
+
+### Tests
+- `tests/routing_holdout_v10.jsonl`: 120 cases written blind by two writers (sonnet and opus) and sealed before the rule changes (commit 4699d69, sha256 17fc1948...e535). 80 standard cases and 40 built-in Explore cases. Scored once per version in separate processes: 2.10.0 and the first 2.10.1 candidate were identical (standard 56/80, 15 cost errors, 9 worker-labelled cases on the scout; Explore 30/40, 9 cost, 1 on the scout). The v10 brief labelled read-only analysis (why, review, assess) as worker work, which the router sends to the scout by design, so 7 of the 9 are that design difference. The other 2 and the Explore case were fixed with the general rules above: standard 58/80, Explore 31/40. v10 is no longer blind; the next routing round writes v11 first.
+- routing_cases 950 (22 hand-written cases added); holdouts v1 to v9 unchanged, no worker task on the scout in any set.
+
 ## 2.10.0 - 2026-12-19
 
 Gemini Helium support, an optional Helium worker on agy, and a new Codex default primary.
