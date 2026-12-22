@@ -33,3 +33,5 @@ In the baseline arm, plugin agents (`flash-lite-scout`, `flash-worker`) fail wit
 `evals/long/` is an unscored, unsealed calibration harness (eleven stages, `--resume`, off against delegate) that sizes a long-session fixture and finds out how cost and context growth behave; it applies no decision rule. See its `PROTOCOL.md`.
 
 `evals/compare/run.py`'s seal check now reports `changed: repo:scripts/mitosis_generated.py` (and `new file: RESULTS.md`). That is expected for a closed experiment: the repository moved on after the seal, and the compare runs are finished. Do not reseal it to clear the message.
+
+`evals/worker-effort/` (sealed) compares a sonnet worker at effort `low` and `medium` on the three `evals/compare/` tasks. `evals/report-limit/` (sealed) compares a worker report limit of 2,400 and 3,200 characters on four research briefs with fact checklists. Both dispatch one real `flash-worker` per run. See each `PROTOCOL.md` and `RESULTS.md`. `lookup` needs the exact standard library of its manifest: pass an unpacked Ubuntu python3.12 3.12.3-1ubuntu0.17 with `--stdlib-root` when the local one was updated.

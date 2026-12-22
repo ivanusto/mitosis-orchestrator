@@ -5,6 +5,11 @@
 ### Fixed
 - `mitosis-cost-report.py --fleet` priced fast mode requests at the standard rate. They now cost 2x on every token category, as in the per-session report, and the fleet view prints the same `fast mode:` line (`fast` in `--json`).
 
+### Measured
+- Worker effort with Sonnet 5.6, `low` against `medium`: 18 of 18 runs passed in both arms, and low cost 97% of medium in total. Inconclusive under the sealed rule, so the worker stays at `medium` (`evals/worker-effort/RESULTS.md`).
+- Worker report limit, 2,400 against 3,200 characters: 33% against 17% of first reports sent back, 11.58 against 11.75 of 12 facts covered. The sealed rule keeps 2,400 (`evals/report-limit/RESULTS.md`).
+- No default, hook, route or prompt changed.
+
 ## 2.10.2 - 2026-12-22
 
 Claude Opus 5.6 and Sonnet 5.6, Claude Code 2.1.354, and corrected prices in the cost report.
