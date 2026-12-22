@@ -439,6 +439,32 @@ class TestFleet(unittest.TestCase):
         self.assertAlmostEqual(r["primary_usd_split"]["input"], 2 * 1000 * cr.price_for(self.P, self.prices)[0] / 1e6)
         self.assertEqual(self.fleet(since=cr._parse_day("2026-11-01"))["sessions"], 0)
 
+    def test_fast_mode_is_doubled_and_matches_the_session_report(self):
+        def rec(mid, speed):
+            r = a_rec("claude-opus-5-5", mid, "2026-10-23T10:00:00Z")
+            r["message"]["usage"] = {"input_tokens": 100, "cache_creation_input_tokens": 1000, "cache_read_input_tokens": 10000,
+                                     "output_tokens": 500, "speed": speed}
+            return r
+        write_jsonl(self.proj / "s1.jsonl", [rec("p1", "fast"), rec("p2", "standard")])
+        self.sub("s1", "1", [rec("w1", "fast"), rec("w2", "standard")])
+        r = self.fleet()
+        primary = (100 * 4 + 1000 * 8 + 10000 * 0.2 + 500 * 20) / 1e6  # 1h cache writes
+        worker = (100 * 4 + 1000 * 5 + 10000 * 0.2 + 500 * 20) / 1e6
+        self.assertAlmostEqual(r["primary_usd"], 3 * primary, places=12)
+        self.assertAlmostEqual(r["primary_usd_split"]["cache_read"], 3 * 10000 * 0.2 / 1e6, places=12)
+        self.assertAlmostEqual(r["subagent_usd"], 3 * worker, places=12)
+        self.assertEqual((r["fast"]["turns"], r["fast"]["tokens"]), (2, 2 * 11600))
+        self.assertAlmostEqual(r["fast"]["usd"], 2 * (primary + worker), places=12)
+        self.assertIn("fast mode: 2 turns", cr.render_fleet_text(r))
+        session = cr.summarize(cr.collect_session(self.proj, "s1"), self.prices)
+        self.assertAlmostEqual(session["total_usd"], r["total_usd"], places=12)
+
+    def test_no_fast_line_without_fast_records(self):
+        write_jsonl(self.proj / "s1.jsonl", [a_rec(self.P, "m1", "2026-10-23T10:00:00Z")])
+        r = self.fleet()
+        self.assertIsNone(r["fast"])
+        self.assertNotIn("fast mode", cr.render_fleet_text(r))
+
     def test_dedupe_across_resumed_session_and_streaming(self):
         recs = [a_rec(self.P, "m1", "2026-10-23T10:00:00Z", [tool_use("Bash", "t1")]),
                 a_rec(self.P, "m1", "2026-10-23T10:00:01Z", [tool_use("Bash", "t1")])]

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- `mitosis-cost-report.py --fleet` priced fast mode requests at the standard rate. They now cost 2x on every token category, as in the per-session report, and the fleet view prints the same `fast mode:` line (`fast` in `--json`).
+
 ## 2.10.2 - 2026-12-22
 
 Claude Opus 5.6 and Sonnet 5.6, Claude Code 2.1.354, and corrected prices in the cost report.

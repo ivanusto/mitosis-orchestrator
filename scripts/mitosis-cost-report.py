@@ -665,7 +665,8 @@ def _cost_parts(usage: Dict[str, Any], price: Optional[Tuple[float, float, float
     p_in, p_cw, p_cr, p_out = price
     if ttl == "1h":
         p_cw = CACHE_1H_WRITE_MULTIPLIER * p_in
-    scale = usage.get("long", 1.0) / 1e6  # one request: 1.0, or the long-prompt multiple
+    # One request: 1.0 or the long-prompt multiple, plus the fast mode surcharge (added up as in cost_usd).
+    scale = (usage.get("long", 1.0) + (FAST_MODE_MULTIPLIER - 1.0 if usage.get("fast") else 0.0)) / 1e6
     return {"input": usage["input"] * p_in * scale, "cache_write": usage["cache_write"] * p_cw * scale,
             "cache_read": usage["cache_read"] * p_cr * scale, "output": usage["output"] * p_out * scale}
 
@@ -728,6 +729,7 @@ def collect_fleet(
 
     split = {"cache_read": 0.0, "cache_write": 0.0, "output": 0.0, "input": 0.0}
     sub_usd = 0.0
+    fast_total = {"turns": 0, "tokens": 0, "usd": 0.0}
     unpriced: List[str] = []
     spend: Dict[Tuple[str, str], Dict[str, float]] = {}  # (type, model) -> usd
     file_models: Dict[Tuple[str, str], Dict[str, int]] = {}
@@ -737,11 +739,16 @@ def collect_fleet(
         price = price_for(e["model"], prices)
         if price is None and e["model"] not in unpriced:
             unpriced.append(e["model"])
+        parts = _cost_parts(e["usage"], price, primary_cache_ttl if e["role"] == "primary" else subagent_cache_ttl)
+        usd = sum(parts.values())
+        if e["usage"].get("fast"):
+            fast_total["turns"] += 1
+            fast_total["tokens"] += sum(e["usage"][k] for k in split)
+            fast_total["usd"] += usd
         if e["role"] == "primary":
-            for k, v in _cost_parts(e["usage"], price, primary_cache_ttl).items():
+            for k, v in parts.items():
                 split[k] += v
             continue
-        usd = sum(_cost_parts(e["usage"], price, subagent_cache_ttl).values())
         sub_usd += usd
         cell = spend.setdefault((e["type"], e["model"]), {"usd": 0.0, "pinned_usd": 0.0, "unpinned_usd": 0.0})
         cell["usd"] += usd
@@ -796,6 +803,7 @@ def collect_fleet(
         "subagent_usd": sub_usd,
         "total_usd": total_usd,
         "subagent_share": (sub_usd / total_usd) if total_usd else None,
+        "fast": {"multiplier": FAST_MODE_MULTIPLIER, **fast_total} if fast_total["turns"] else None,
         "subagents": by_type,
         "subagent_transcripts": sum(r["count"] for r in by_type),
         "pinned_usd": pinned_usd,
@@ -823,6 +831,10 @@ def render_fleet_text(r: Dict[str, Any]) -> str:
     s = r["primary_usd_split"]
     lines.append(f"  primary USD {r['primary_usd']:,.2f}: cache read {s['cache_read']:,.2f}, cache write {s['cache_write']:,.2f}, output {s['output']:,.2f}, input {s['input']:,.2f}")
     lines.append(f"  subagent USD {r['subagent_usd']:,.2f}  total {r['total_usd']:,.2f}  subagent share {pct(r['subagent_share'])}")
+    fast = r.get("fast")
+    if fast:
+        lines.append(f"  fast mode: {fast['turns']:,} turns, {fast['tokens']:,} tokens, USD {fast['usd']:,.2f} "
+                     f"(included above, priced at {fast['multiplier']:g}x on every token category)")
     lines.append(f"  {'agent type':<42}{'model':<24}{'count':>6}{'USD':>10}")
     for row in r["subagents"]:
         lines.append(f"  {row['agent_type']:<42}{row['model']:<24}{row['count']:>6}{row['usd']:>10.2f}" + ("  unpinned" if row.get("unpinned") else ""))
