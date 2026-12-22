@@ -1,0 +1,114 @@
+{
+  "facts": [
+    {
+      "id": "f01",
+      "fact": "The fast-path mode defaults to advise, which never blocks; the values are advise, enforce and off, an unknown value falls back to advise, and *_MITOSIS_ALLOW_DIRECT_FASTPATH=1 forces it off.",
+      "accept": "Gives advise as the non-blocking default AND says ALLOW_DIRECT_FASTPATH=1 turns the guard off. The unknown-value rule is optional.",
+      "cite": [
+        "scripts/mitosis_hook/handlers.py:777-781"
+      ]
+    },
+    {
+      "id": "f02",
+      "fact": "The budget is 3 distinct files per turn by default (*_MITOSIS_MAX_DIRECT_EDITS; a non-integer value falls back to 3), so the fourth distinct file triggers it and re-editing a file already counted costs nothing.",
+      "accept": "Gives the default 3, the MAX_DIRECT_EDITS variable and that it counts distinct files.",
+      "cite": [
+        "scripts/mitosis_hook/handlers.py:735-751",
+        "scripts/mitosis_hook/handlers.py:982-987"
+      ]
+    },
+    {
+      "id": "f03",
+      "fact": "The edited-file list is cleared on each new user prompt; on agy, whose PreInvocation fires on every model call, it is cleared only when invocationNum is 0.",
+      "accept": "Says the count resets per user turn AND gives the agy invocationNum == 0 condition.",
+      "cite": [
+        "scripts/mitosis_hook/handlers.py:302-312"
+      ]
+    },
+    {
+      "id": "f04",
+      "fact": "An apply_patch call counts every file named in the patch at once; in enforce mode a patch that would pass the limit is denied as a whole and none of its files is added to the count.",
+      "accept": "Says each file in the patch counts and the whole patch is denied in enforce mode. Not recording the denied files is optional.",
+      "cite": [
+        "scripts/mitosis_hook/handlers.py:684-711",
+        "scripts/mitosis_hook/guards.py:35-45"
+      ]
+    },
+    {
+      "id": "f05",
+      "fact": "Files changed by Bash are counted only on Claude, after the command ran (PostToolUse), from tool_response.bashEditDiff, which Claude Code sends only when the host sets CLAUDE_CODE_BASH_EDIT_DIFF=1.",
+      "accept": "Says Bash edits are taken from bashEditDiff in the PostToolUse response and are Claude-only or need that opt-in. Must not claim that the command text is parsed for edits.",
+      "cite": [
+        "scripts/mitosis_hook/handlers.py:1223-1224",
+        "scripts/mitosis_hook/handlers.py:1244-1260"
+      ]
+    },
+    {
+      "id": "f06",
+      "fact": "Because the command already ran, a Bash call that passes the budget is never denied, even in enforce mode: it only gets a note, and later direct edits to files not yet counted are denied.",
+      "accept": "Says an over-budget Bash edit only produces advice in enforce mode, and that later direct edits are what gets denied.",
+      "cite": [
+        "scripts/mitosis_hook/handlers.py:1289-1311",
+        "scripts/mitosis_hook/handlers.py:738-745"
+      ]
+    },
+    {
+      "id": "f07",
+      "fact": "Starting a test runner through the shell after at least one direct edit in the same turn triggers the guard (advice in advise, denial in enforce), but a command that only names a runner, such as grep pytest or a quoted string, does not.",
+      "accept": "Says one edit in the turn followed by a test-runner command triggers it, AND that merely mentioning a runner (grep/echo/quoted text) does not count.",
+      "cite": [
+        "scripts/mitosis_hook/handlers.py:755-769",
+        "scripts/mitosis_hook/handlers.py:1057-1072"
+      ]
+    },
+    {
+      "id": "f08",
+      "fact": "Advice is given at most once per kind (edit_limit, edit_test) per turn; Claude and Codex get it attached to that hook response as additionalContext, while agy queues it for the next model call.",
+      "accept": "Says once per kind per turn AND contrasts immediate delivery on Claude/Codex with delivery at the next model call on agy.",
+      "cite": [
+        "scripts/mitosis_hook/handlers.py:1003-1021",
+        "scripts/mitosis_hook/handlers.py:323-324",
+        "scripts/mitosis_hook/handlers.py:772-773"
+      ]
+    },
+    {
+      "id": "f09",
+      "fact": "The primary may read a .log or transcript.jsonl file directly only if it is a regular file of at most 16 KiB (16,384 bytes); *_MITOSIS_SMALL_LOG_BYTES changes the size and 0 removes the exemption.",
+      "accept": "Gives the 16 KiB / 16,384 byte exemption and the SMALL_LOG_BYTES variable.",
+      "cite": [
+        "scripts/mitosis_hook/handlers.py:110-126",
+        "scripts/mitosis_hook/handlers.py:129-143",
+        "scripts/mitosis_hook/handlers.py:667-677"
+      ]
+    },
+    {
+      "id": "f10",
+      "fact": "The log guard covers only the primary's file-read tools (Read, view_file, read_file and so on), not shell commands such as cat, and it denies regardless of the fast-path mode, even in the default advise mode or with the mode off.",
+      "accept": "Says the log guard is a real denial independent of FASTPATH_MODE, AND that it applies to read tools only (a Bash cat is not stopped by it).",
+      "cite": [
+        "scripts/mitosis_hook/handlers.py:654-677",
+        "scripts/mitosis_hook/handlers.py:679-681",
+        "scripts/mitosis_hook/common.py:178"
+      ]
+    },
+    {
+      "id": "f11",
+      "fact": "The circuit breaker trips at 2 failures in a row; its default mode advise blocks nothing, while enforce denies shell commands and subagent spawns, but not file edits.",
+      "accept": "Gives the threshold 2, the advise default, and that enforce denies commands and spawns.",
+      "cite": [
+        "scripts/mitosis_hook/handlers.py:590-598",
+        "scripts/mitosis_hook/handlers.py:784-789",
+        "scripts/mitosis_hook/handlers.py:837-842"
+      ]
+    },
+    {
+      "id": "f12",
+      "fact": "For the breaker, a read-only command (by the scout read-only check) that exits 0 or 1 is neutral: it neither adds to nor clears the failure streak. Exit 2 or more counts as a failure, and only a successful non-read-only command clears the streak.",
+      "accept": "Says a read-only command's exit 1 (e.g. grep with no match) is not a failure AND that its exit 0 does not reset the streak.",
+      "cite": [
+        "scripts/mitosis_hook/handlers.py:845-879",
+        "scripts/mitosis_hook/guards.py:952"
+      ]
+    }
+  ]
+}

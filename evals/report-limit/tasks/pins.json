@@ -1,0 +1,125 @@
+{
+  "facts": [
+    {
+      "id": "f01",
+      "fact": "Claude defaults: scout = haiku at effort low, worker = sonnet at effort medium.",
+      "accept": "All four values correct.",
+      "cite": [
+        "scripts/mitosis_hook/models.py:177-200",
+        "scripts/mitosis_generated.py:4-7"
+      ]
+    },
+    {
+      "id": "f02",
+      "fact": "Codex defaults: scout = gpt-6-luna at effort low, worker = gpt-6.1-terra at effort medium.",
+      "accept": "All four values correct.",
+      "cite": [
+        "scripts/mitosis_hook/models.py:217-238",
+        "scripts/mitosis_generated.py:9-12"
+      ]
+    },
+    {
+      "id": "f03",
+      "fact": "CLAUDE_MITOSIS_SCOUT_MODEL and CLAUDE_MITOSIS_WORKER_MODEL accept only the aliases haiku, sonnet, opus, fable and best; anything else, including a full id such as claude-opus-5-6, is ignored and the default is used.",
+      "accept": "Says only the short aliases are accepted and that invalid values or full model ids fall back to the default.",
+      "cite": [
+        "scripts/mitosis_hook/models.py:183-184",
+        "scripts/mitosis_hook/common.py:75"
+      ]
+    },
+    {
+      "id": "f04",
+      "fact": "CODEX_MITOSIS_SCOUT_MODEL and CODEX_MITOSIS_WORKER_MODEL accept any name that matches a safe-character pattern (no check that the model exists), and only the CODEX_ names are read, with no AGY_ or CLAUDE_ fallback.",
+      "accept": "Says Codex model overrides are validated only by a regex/character pattern AND are read only from the CODEX_ variables.",
+      "cite": [
+        "scripts/mitosis_hook/models.py:206-211",
+        "scripts/mitosis_hook/models.py:214-228"
+      ]
+    },
+    {
+      "id": "f05",
+      "fact": "On agy, workers get flash and scouts flash_lite; AGY_MITOSIS_WORKER_MODEL can only select Gemini Helium low, medium or high, and the hook then also switches the agent type to flash-worker-helium, because a model in the agent definition would win.",
+      "accept": "Names the three allowed Helium levels (or 'Helium only') AND the switch to the flash-worker-helium type.",
+      "cite": [
+        "scripts/mitosis_hook/models.py:121-126",
+        "scripts/mitosis_hook/models.py:131",
+        "scripts/mitosis_hook/models.py:134-141",
+        "scripts/mitosis_hook/platforms/agy.py:199-204"
+      ]
+    },
+    {
+      "id": "f06",
+      "fact": "By default Claude's built-in Explore is pinned by prompt (lookups to the scout model, research and analysis to the worker model); CLAUDE_MITOSIS_PIN_BUILTINS=1 always uses the scout and 0 leaves Explore unpinned.",
+      "accept": "Describes the default prompt-based (tiered) behaviour and both the 1 and 0 settings for Explore.",
+      "cite": [
+        "scripts/mitosis_hook/platforms/claude.py:74-78",
+        "scripts/mitosis_hook/platforms/claude.py:137-147",
+        "scripts/mitosis_hook/platforms/claude.py:355-386"
+      ]
+    },
+    {
+      "id": "f07",
+      "fact": "The built-in general-purpose agent is left unpinned by default and is pinned only with CLAUDE_MITOSIS_PIN_BUILTINS=1, where it is routed like an untyped call and can land on either tier.",
+      "accept": "Says general-purpose is not pinned by default and is pinned only when PIN_BUILTINS=1.",
+      "cite": [
+        "scripts/mitosis_hook/platforms/claude.py:69-71",
+        "scripts/mitosis_hook/platforms/claude.py:86-94",
+        "scripts/mitosis_hook/platforms/claude.py:157-158",
+        "scripts/mitosis_hook/common.py:69-72"
+      ]
+    },
+    {
+      "id": "f08",
+      "fact": "On a Codex v2 spawn the hook writes model and reasoning_effort into the arguments when fork_turns is \"none\"; with another fork_turns and no caller override, the pin comes only from the role file under ~/.codex/agents (or CODEX_HOME), and if that file is missing or has no model the hook says it could not pin.",
+      "accept": "Contrasts pin-in-arguments for fork_turns none with reliance on the role TOML file otherwise. The could-not-pin message is optional.",
+      "cite": [
+        "scripts/mitosis_hook/platforms/codex.py:179-193",
+        "scripts/mitosis_hook/platforms/codex.py:232-240",
+        "scripts/mitosis_hook/platforms/codex.py:252-265"
+      ]
+    },
+    {
+      "id": "f09",
+      "fact": "On Claude the subagent transcript is the final authority: resolvedModel from the Agent response and the model field on the subagent's hook events are also used as evidence, but neither can override a verdict already taken from the transcript.",
+      "accept": "Names the transcript plus at least one of the other two sources (resolvedModel, hook model field) and says the transcript takes precedence.",
+      "cite": [
+        "scripts/mitosis_hook/pin_verify.py:160-172",
+        "scripts/mitosis_hook/pin_verify.py:175-187",
+        "scripts/mitosis_hook/platforms/claude.py:681-682"
+      ]
+    },
+    {
+      "id": "f10",
+      "fact": "On Codex the child's model is the LAST turn_context in its rollout, since the first is copied from the parent. If model and effort equal the parent's and the effort is not the pinned one, it is a mismatch ('looks inherited') even though the model matches; if they equal both the parent and the pin, the verdict is unknown.",
+      "accept": "Says the last turn_context is used AND that comparison with the parent can give mismatch (inherited) or unknown despite a matching model.",
+      "cite": [
+        "scripts/mitosis_hook/pin_verify.py:97-128",
+        "scripts/mitosis_hook/pin_verify.py:202-217",
+        "scripts/mitosis_hook/platforms/codex.py:514-518"
+      ]
+    },
+    {
+      "id": "f11",
+      "fact": "On a mismatch Claude shows the user one warning per subagent, delivered at the primary's Stop as a systemMessage; Codex only records the verdict and shows no warning.",
+      "accept": "Says the Claude warning is delivered at the primary's Stop (not at SubagentStop) AND that Codex gives no warning.",
+      "cite": [
+        "scripts/mitosis_hook/platforms/claude.py:590-593",
+        "scripts/mitosis_hook/platforms/claude.py:684-689",
+        "scripts/mitosis_hook/handlers.py:1397-1410",
+        "scripts/mitosis_hook/platforms/codex.py:514-518"
+      ]
+    },
+    {
+      "id": "f12",
+      "fact": "The heartbeat counts pin results as verified, mismatch or unknown (no evidence is unknown, not a pass); doctor warns only when the installed version's own bucket holds a mismatch, and older versions' mismatches appear only in the informational cumulative row.",
+      "accept": "Gives the three counters AND says the doctor warning is raised by mismatches of the installed version only.",
+      "cite": [
+        "scripts/mitosis_hook/heartbeat.py:94-96",
+        "scripts/mitosis_hook/handlers.py:1468-1470",
+        "scripts/mitosis-doctor.py:658-663",
+        "scripts/mitosis-doctor.py:687-691",
+        "scripts/mitosis-doctor.py:710-714"
+      ]
+    }
+  ]
+}

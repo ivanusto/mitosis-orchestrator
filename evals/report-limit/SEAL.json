@@ -1,0 +1,146 @@
+{
+ "files": {
+  "PROTOCOL.md": "b26c8f1c0b53a74cc787aa065a34d1a1929a2dfcd4f01ef4313ea5bdb74f3d30",
+  "builtin-pin/run.py": "1b52f2fb0c212066c21d17ba2956acac36cc43f68a76819d1bbf03111e706a1a",
+  "compare/run.py": "57f5c25b5a36d353a8c2367113ae60df270b7633abb83a9b1080e1f2d1e16c6f",
+  "overhead/run.py": "5eaf6077c1ade980e8fbcf5cad319ce5834883f07b4dbcb724fb2eb631d5720b",
+  "run.py": "7cbb6f337db5a2a6e4f872345ab63633beb57fae45346cbb2fc6713723a26ebd",
+  "tasks/budgets.json": "a8fd0d86e39112b089089d804a5b0904fd7402a37e277cdf397dd1cc9be3a50e",
+  "tasks/budgets.md": "e94fa524bef9088d84620b1c1d24a87426d2e0beedfae4f0c564b9feb498a928",
+  "tasks/pins.json": "3b89113681b37c8c7b7890c12e95cb330308d7c572da1bfe7a2cc915d6ecb54f",
+  "tasks/pins.md": "ce846521f5bacc3714d592f67aa41bfd67dd072b3726f6b209711dc80f698ba2",
+  "tasks/pricing.json": "56e06cbbf476c3692a5321f6666537f481999386abb2646e1d637cc3826416ba",
+  "tasks/pricing.md": "a6b53926724909d89de96d061960c5a002a82bab1d37fb1a33b9406e1a12b03c",
+  "tasks/reports.json": "95b6d37c16280d4379ed6c8c9400cc95757ed793bb3f1444307eb8968fb8b9b6",
+  "tasks/reports.md": "b214506d0fe579bc77b2d327736d12d5ef1022b1f0315129dd93a3e195af2066",
+  "worker-effort/run.py": "b3efa88df40f993197d49e00ecd9bdd7b3d508edd8ac2a85cd79683ee9b11d61"
+ },
+ "plugin_commit": "f2062f8e8530afeca11ec5ad470b5cdb660d9e98",
+ "plugin_tree_sha256": {
+  "2400": "2f258bc52f706e5ad2f056a44d0a9c9bdbea87a101ed5c588806590895b2a803",
+  "3200": "3fd9e97c33ee22ca987d0b69e21fa690020ddf60ceff39fd652d9e17efc8bcf9"
+ },
+ "schedule": [
+  [
+   1,
+   "pricing",
+   "3200"
+  ],
+  [
+   1,
+   "budgets",
+   "3200"
+  ],
+  [
+   1,
+   "reports",
+   "3200"
+  ],
+  [
+   1,
+   "budgets",
+   "2400"
+  ],
+  [
+   1,
+   "pricing",
+   "2400"
+  ],
+  [
+   1,
+   "pins",
+   "3200"
+  ],
+  [
+   1,
+   "pins",
+   "2400"
+  ],
+  [
+   1,
+   "reports",
+   "2400"
+  ],
+  [
+   2,
+   "pins",
+   "3200"
+  ],
+  [
+   2,
+   "reports",
+   "3200"
+  ],
+  [
+   2,
+   "pins",
+   "2400"
+  ],
+  [
+   2,
+   "budgets",
+   "2400"
+  ],
+  [
+   2,
+   "budgets",
+   "3200"
+  ],
+  [
+   2,
+   "pricing",
+   "3200"
+  ],
+  [
+   2,
+   "pricing",
+   "2400"
+  ],
+  [
+   2,
+   "reports",
+   "2400"
+  ],
+  [
+   3,
+   "pricing",
+   "2400"
+  ],
+  [
+   3,
+   "pins",
+   "2400"
+  ],
+  [
+   3,
+   "reports",
+   "3200"
+  ],
+  [
+   3,
+   "pins",
+   "3200"
+  ],
+  [
+   3,
+   "budgets",
+   "2400"
+  ],
+  [
+   3,
+   "budgets",
+   "3200"
+  ],
+  [
+   3,
+   "reports",
+   "2400"
+  ],
+  [
+   3,
+   "pricing",
+   "3200"
+  ]
+ ],
+ "seed": 20261223
+}

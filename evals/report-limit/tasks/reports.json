@@ -1,0 +1,128 @@
+{
+  "facts": [
+    {
+      "id": "f01",
+      "fact": "The size limit is 1,600 characters for a scout and 2,400 for a worker; when the tier is unknown the stricter 1,600 applies.",
+      "accept": "Gives 1,600 for scouts and 2,400 for workers. The unknown-tier rule is optional.",
+      "cite": [
+        "scripts/mitosis_hook/report.py:9-12",
+        "scripts/mitosis_hook/report.py:19-21",
+        "scripts/mitosis_generated.py:48-49"
+      ]
+    },
+    {
+      "id": "f02",
+      "fact": "For the length check a [text](file://...) link counts only as its link text, but only when the whole file:// target is at most 512 characters; a longer target counts in full.",
+      "accept": "Says file:// link targets are not counted and that this stops for targets over 512 characters (505 after file:// is also fine).",
+      "cite": [
+        "scripts/mitosis_hook/report.py:246-253",
+        "scripts/mitosis_hook/report.py:267-268"
+      ]
+    },
+    {
+      "id": "f03",
+      "fact": "The text must be the headers STATUS, FILES_CHANGED, VERIFICATION, NOTES in that order starting on the first line, with STATUS one of COMPLETED, BLOCKED or FAILED, then at most 10 bullet lines; text before STATUS is rejected.",
+      "accept": "Names the four headers in fixed order, the three allowed STATUS values and the maximum of 10 bullets.",
+      "cite": [
+        "scripts/mitosis_hook/report.py:39-44",
+        "scripts/mitosis_hook/report.py:274-294",
+        "scripts/mitosis_hook/report.py:296-299",
+        "scripts/mitosis_generated.py:46-47",
+        "scripts/mitosis_generated.py:51"
+      ]
+    },
+    {
+      "id": "f04",
+      "fact": "Lines that hold only a code fence are removed before checking, so a report wrapped in ``` fences is still valid even though the send-back message says no code fences.",
+      "accept": "Says code-fence lines are stripped/ignored, so a fenced report passes.",
+      "cite": [
+        "scripts/mitosis_hook/report.py:33",
+        "scripts/mitosis_hook/report.py:264"
+      ]
+    },
+    {
+      "id": "f05",
+      "fact": "A BLOCKED or FAILED report must have a file:// URI ending in .log in its NOTES (NOTES line or bullets), but only for workers; scouts are exempt because they are read-only.",
+      "accept": "Says BLOCKED/FAILED needs a file://...log URI in NOTES AND that scouts are exempt.",
+      "cite": [
+        "scripts/mitosis_hook/report.py:301-308",
+        "scripts/mitosis_hook/platforms/claude.py:613",
+        "scripts/mitosis_hook/platforms/claude.py:651",
+        "scripts/mitosis_hook/platforms/codex.py:510",
+        "scripts/mitosis_hook/platforms/codex.py:557",
+        "scripts/mitosis_hook/platforms/agy.py:117"
+      ]
+    },
+    {
+      "id": "f06",
+      "fact": "On Claude a subagent is sent back at most once in total: a deny of its SubagentHandback call (PreToolUse) and a block at SubagentStop share one report_nagged list.",
+      "accept": "Names both places (SubagentHandback PreToolUse deny and SubagentStop block) and says they share one retry per subagent.",
+      "cite": [
+        "scripts/mitosis_hook/platforms/claude.py:618-624",
+        "scripts/mitosis_hook/platforms/claude.py:652-659",
+        "scripts/mitosis_hook/handlers.py:584-585"
+      ]
+    },
+    {
+      "id": "f07",
+      "fact": "On Codex the check runs at SubagentStop and blocks once per child, guarded by the record's report_blocked flag and stop_hook_active; a child that cannot be bound to a recorded spawn is never blocked.",
+      "accept": "Says Codex blocks at SubagentStop at most once per child AND only for children bound to a known mitosis spawn record.",
+      "cite": [
+        "scripts/mitosis_hook/platforms/codex.py:501-503",
+        "scripts/mitosis_hook/platforms/codex.py:549-562",
+        "scripts/mitosis_hook/handlers.py:1492-1499"
+      ]
+    },
+    {
+      "id": "f08",
+      "fact": "On agy a subagent is never sent back: the hook reads delivered messages on the primary's side and gives the primary one notice per subagent (an ephemeralMessage) to treat the report as unverified.",
+      "accept": "Says agy does not block or return the report, and instead notifies the primary (once per subagent).",
+      "cite": [
+        "scripts/mitosis_hook/platforms/agy.py:60-68",
+        "scripts/mitosis_hook/platforms/agy.py:127-130",
+        "scripts/mitosis_hook/platforms/agy.py:140-151",
+        "scripts/mitosis_hook/handlers.py:317-320"
+      ]
+    },
+    {
+      "id": "f09",
+      "fact": "CLAUDE_MITOSIS_ENFORCE_REPORT=0 is the only variable that turns the send-back off on Claude (both the handback deny and the stop block); the CODEX_ and AGY_ forms have no effect there.",
+      "accept": "Names CLAUDE_MITOSIS_ENFORCE_REPORT=0 as the Claude switch and says or clearly implies that only the CLAUDE_ form is read there.",
+      "cite": [
+        "scripts/mitosis_hook/platforms/claude.py:607",
+        "scripts/mitosis_hook/platforms/claude.py:641-642"
+      ]
+    },
+    {
+      "id": "f10",
+      "fact": "The Codex send-back switch falls through three names, CODEX_ then CLAUDE_ then AGY_MITOSIS_ENFORCE_REPORT, and the first one set wins; so CLAUDE_MITOSIS_ENFORCE_REPORT=0 also disables it on Codex when the CODEX_ one is unset.",
+      "accept": "Says Codex enforcement can also be switched off by the CLAUDE_ or AGY_ variable (prefix expansion in _get_env), with CODEX_ first. Naming only CODEX_MITOSIS_ENFORCE_REPORT is not enough.",
+      "cite": [
+        "scripts/mitosis_hook/platforms/codex.py:551-552",
+        "scripts/mitosis_hook/common.py:313-325"
+      ]
+    },
+    {
+      "id": "f11",
+      "fact": "On Claude only this plugin's own agent types (flash-lite-scout and flash-worker, bare or with the mitosis-orchestrator: prefix) are checked; built-in agents such as Explore, general-purpose/untyped calls and other plugins' agents are not.",
+      "accept": "Says only flash-lite-scout/flash-worker are checked on Claude and that built-in or other plugins' agents are not.",
+      "cite": [
+        "scripts/mitosis_hook/platforms/claude.py:564-570",
+        "scripts/mitosis_hook/platforms/claude.py:611",
+        "scripts/mitosis_hook/platforms/claude.py:646-647"
+      ]
+    },
+    {
+      "id": "f12",
+      "fact": "Rejections are counted in the heartbeat by reason class only (never report content), separately for scouts and workers, and per stop, so a report sent back and then fixed is counted twice: once bad and once ok.",
+      "accept": "Says a reason class/counter without content is recorded in the heartbeat AND that a rejected-then-fixed report counts twice.",
+      "cite": [
+        "scripts/mitosis_hook/heartbeat.py:97-105",
+        "scripts/mitosis_hook/handlers.py:1471-1475",
+        "scripts/mitosis_hook/platforms/claude.py:657-658",
+        "scripts/mitosis_hook/report.py:238-241",
+        "scripts/mitosis_hook/report.py:319-327"
+      ]
+    }
+  ]
+}

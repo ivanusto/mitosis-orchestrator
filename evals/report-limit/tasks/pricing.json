@@ -1,0 +1,121 @@
+{
+  "facts": [
+    {
+      "id": "f01",
+      "fact": "By default the primary's cache writes are priced at the 1-hour rate (2x the model's input price) and subagents' at the 5-minute rate (the table's cache-write value, 1.25x input); --primary-cache-ttl and --subagent-cache-ttl change this.",
+      "accept": "States primary = 1h = 2x input AND subagent = 5m = table/1.25x rate. Flag names are optional.",
+      "cite": [
+        "scripts/mitosis-cost-report.py:257-258",
+        "scripts/mitosis-cost-report.py:345",
+        "scripts/mitosis-cost-report.py:854-855",
+        "scripts/mitosis_generated.py:41"
+      ]
+    },
+    {
+      "id": "f02",
+      "fact": "In the per-session view, records that share a message id are counted once and the LAST record's usage replaces earlier ones; it is not summed and not first-wins.",
+      "accept": "Says dedupe is by message.id and that the last/latest record wins (overwrites). Dedupe without saying which record wins is not enough.",
+      "cite": [
+        "scripts/mitosis-cost-report.py:216-220"
+      ]
+    },
+    {
+      "id": "f03",
+      "fact": "De-duplication scope differs by view: the per-session view prefixes a subagent's key with its transcript file name, so one message id in a primary and a subagent file (or in two subagent files) counts separately, while --fleet uses the bare id across all files, sessions and projects, so it counts once.",
+      "accept": "Says session-view keys are per subagent file while fleet keys are global/bare ids. Either consequence (counted twice vs once) also covers it if both views are contrasted.",
+      "cite": [
+        "scripts/mitosis-cost-report.py:217",
+        "scripts/mitosis-cost-report.py:649-652",
+        "scripts/mitosis-cost-report.py:684"
+      ]
+    },
+    {
+      "id": "f04",
+      "fact": "The long-prompt surcharge exists only for claude-haiku-5-5: a request whose prompt is strictly over 100,000 tokens costs 5x on every token category, output included.",
+      "accept": "Names Haiku 5.5, the 100,000-token threshold and the 5x multiplier. Must not limit it to input tokens only.",
+      "cite": [
+        "scripts/mitosis-cost-report.py:128-134",
+        "scripts/mitosis-cost-report.py:275-277",
+        "scripts/mitosis_generated.py:43-45"
+      ]
+    },
+    {
+      "id": "f05",
+      "fact": "The prompt length compared with the long-prompt threshold is input + cache-write + cache-read tokens of that single request, not uncached input alone and not the session total.",
+      "accept": "Says the threshold is judged per request on the sum of input, cache creation and cache read tokens.",
+      "cite": [
+        "scripts/mitosis-cost-report.py:145-150"
+      ]
+    },
+    {
+      "id": "f06",
+      "fact": "Fast mode is detected per record from usage.speed == \"fast\" and is priced at 2x on every token category, cache reads and writes included.",
+      "accept": "Gives the usage.speed == fast trigger and the 2x multiplier on all categories.",
+      "cite": [
+        "scripts/mitosis-cost-report.py:149",
+        "scripts/mitosis-cost-report.py:272-274",
+        "scripts/mitosis_generated.py:42"
+      ]
+    },
+    {
+      "id": "f07",
+      "fact": "When one request is both fast and over the long-prompt threshold, the surcharges are added, not multiplied: 1 + (5-1) + (2-1) = 6x, not 10x.",
+      "accept": "Says the surcharges are additive when combined, or gives 6x (instead of 10x).",
+      "cite": [
+        "scripts/mitosis-cost-report.py:271-278",
+        "scripts/mitosis-cost-report.py:668-669"
+      ]
+    },
+    {
+      "id": "f08",
+      "fact": "Bare tier names are priced through aliases: opus = claude-opus-5-6, sonnet = claude-sonnet-5-6, haiku = claude-haiku-5-5, fable = claude-fable-5-2; an exact table match is tried before the alias.",
+      "accept": "Says bare tier names go through an alias table and gives at least the opus, sonnet and haiku targets correctly.",
+      "cite": [
+        "scripts/mitosis-cost-report.py:72",
+        "scripts/mitosis-cost-report.py:116-119",
+        "scripts/mitosis_generated.py:35-40"
+      ]
+    },
+    {
+      "id": "f09",
+      "fact": "A model id that is neither in the table nor an alias takes the price of the longest table key that is a prefix of it, so a dated snapshot gets its base model's price (and an unlisted id such as claude-opus-5-9 silently gets claude-opus-5's price).",
+      "accept": "Says longest known prefix wins for ids not listed exactly. The mispricing consequence is optional.",
+      "cite": [
+        "scripts/mitosis-cost-report.py:120-125"
+      ]
+    },
+    {
+      "id": "f10",
+      "fact": "A model with no price does not stop the report: its tokens still count in the token totals, it adds 0 USD to the cost totals, and its name is listed as having no price (n/a row in the session view, unpriced_models in the fleet view).",
+      "accept": "Says unpriced models contribute 0 USD to totals AND are reported by name. Kept token counts are optional.",
+      "cite": [
+        "scripts/mitosis-cost-report.py:269-270",
+        "scripts/mitosis-cost-report.py:346-351",
+        "scripts/mitosis-cost-report.py:436-437",
+        "scripts/mitosis-cost-report.py:663-664",
+        "scripts/mitosis-cost-report.py:740-741",
+        "scripts/mitosis-cost-report.py:843-844"
+      ]
+    },
+    {
+      "id": "f11",
+      "fact": "The savings figure compares actual cost with the same tokens after re-pricing every subagent row on the primary model, where the primary model is the one with the most primary turns (ties: the higher price).",
+      "accept": "Says subagent tokens are re-priced at the primary model's price AND that the primary model is chosen by most primary turns. The tie rule is optional.",
+      "cite": [
+        "scripts/mitosis-cost-report.py:291-302",
+        "scripts/mitosis-cost-report.py:308-316"
+      ]
+    },
+    {
+      "id": "f12",
+      "fact": "--since and --until work only with --fleet and are applied per record by UTC timestamp, with the --until day included in full; a record without a timestamp is dropped when a date filter is set.",
+      "accept": "Says the filters require --fleet, and that they are per record in UTC with an inclusive until day. The missing-timestamp rule is optional.",
+      "cite": [
+        "scripts/mitosis-cost-report.py:593-600",
+        "scripts/mitosis-cost-report.py:683",
+        "scripts/mitosis-cost-report.py:860-861",
+        "scripts/mitosis-cost-report.py:864-865"
+      ]
+    }
+  ]
+}
