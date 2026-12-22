@@ -21,8 +21,10 @@ REPO = Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True
 _spec = importlib.util.spec_from_file_location("report_limit_run_under_test", str(REPO / "evals" / "report-limit" / "run.py"))
 rl = importlib.util.module_from_spec(_spec)
+_modules_before = dict(sys.modules)
 sys.modules[_spec.name] = rl
 _spec.loader.exec_module(rl)
+sys.modules.update(_modules_before)  # the older harness tests look up their own copies of the runners by name
 we = rl.we
 
 
@@ -172,6 +174,7 @@ class LimitTests(unittest.TestCase):
 class SealTests(unittest.TestCase):
     """The published results belong to these files. After a seal, a change here needs a new experiment."""
 
+    @unittest.skipIf(os.name == "nt", "a Windows checkout may convert line endings, which changes every hash")
     def test_files_match_their_seals(self):
         for module in (we, rl):
             if module.SEAL_PATH.is_file():
