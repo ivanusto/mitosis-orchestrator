@@ -1,7 +1,7 @@
 {
   "name": "mitosis-orchestrator",
   "displayName": "Mitosis Orchestrator",
-  "version": "2.10.1",
+  "version": "2.10.2",
   "description": "Cross-model frontier orchestrator with unified 3-platform support (Google Antigravity agy, Anthropic Claude Code, OpenAI Codex CLI): pins frontier reasoning models (Gemini Helium Medium+, Gemini 4 Hydrogen High+, Neon, Carbon, agy Orchestrator, Claude Fable/Opus/Sonnet, GPT-6.3-astra/GPT-6.2-sol, o3, Grok, DeepSeek, Qwen) as primary architects while dividing subagent workloads into execution workers (flash or Gemini Helium / sonnet / gpt-6.1-terra) and reconnaissance scouts (flash_lite / haiku / gpt-6-luna).",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

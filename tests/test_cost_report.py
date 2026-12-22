@@ -102,7 +102,7 @@ class TestCollect(CostReportBase):
         expected = (150 * 10 + 1000 * 20 + 30000 * 0.25 + 2000 * 50) / 1e6  # primary: 1h cache-write rate (2x input)
         self.assertAlmostEqual(fable_row["usd"], expected, places=9)
         sonnet_row = next(r for r in self.summary["rows"] if r["model"] == "claude-sonnet-5-5")
-        self.assertAlmostEqual(sonnet_row["usd"], (1000 * 2 + 5000 * 2.5 + 50000 * 0.2 + 4000 * 10) / 1e6, places=9)  # subagent: 5m rate
+        self.assertAlmostEqual(sonnet_row["usd"], (1000 * 2 + 5000 * 2.5 + 50000 * 0.1 + 4000 * 10) / 1e6, places=9)  # subagent: 5m rate
         five_min = cr.summarize(self.session, cr.DEFAULT_PRICES, primary_cache_ttl="5m")
         fable_5m = next(r for r in five_min["rows"] if r["model"] == "claude-fable-5-1")
         self.assertAlmostEqual(fable_5m["usd"], (150 * 10 + 1000 * 12.5 + 30000 * 0.25 + 2000 * 50) / 1e6, places=9)
@@ -115,10 +115,58 @@ class TestCollect(CostReportBase):
         self.assertLess(self.summary["primary_token_share"], 0.5)
 
     def test_price_lookup_aliases_and_prefixes(self):
-        self.assertEqual(cr.price_for("opus", cr.DEFAULT_PRICES), cr.DEFAULT_PRICES["claude-opus-5-5"])
+        self.assertEqual(cr.ALIASES["opus"], "claude-opus-5-6")
+        self.assertEqual(cr.ALIASES["sonnet"], "claude-sonnet-5-6")
+        self.assertEqual(cr.price_for("opus", cr.DEFAULT_PRICES), cr.DEFAULT_PRICES["claude-opus-5-6"])
+        self.assertEqual(cr.price_for("sonnet", cr.DEFAULT_PRICES), cr.DEFAULT_PRICES["claude-sonnet-5-6"])
         self.assertEqual(cr.price_for("claude-opus-5-5-20260401", cr.DEFAULT_PRICES), cr.DEFAULT_PRICES["claude-opus-5-5"])
         self.assertEqual(cr.price_for("claude-opus-5", cr.DEFAULT_PRICES), cr.DEFAULT_PRICES["claude-opus-5"])
         self.assertIsNone(cr.price_for("gemini-flash", cr.DEFAULT_PRICES))
+
+    def test_5_6_and_corrected_cache_read_prices(self):
+        # Without their own rows these would fall back to the claude-opus-5 / claude-sonnet-5 prefix.
+        for name in ("claude-opus-5-6", "claude-opus-5-6-20261221"):
+            self.assertEqual(cr.price_for(name, cr.DEFAULT_PRICES), (4.0, 5.0, 0.20, 20.0))
+        for name in ("claude-sonnet-5-6", "claude-sonnet-5-6-20261221", "claude-sonnet-5-5"):
+            self.assertEqual(cr.price_for(name, cr.DEFAULT_PRICES), (2.0, 2.5, 0.10, 10.0))
+        self.assertEqual(cr.price_for("claude-sonnet-5", cr.DEFAULT_PRICES), (2.0, 2.5, 0.20, 10.0))
+        self.assertEqual(cr.price_for("claude-fable-5", cr.DEFAULT_PRICES), (10.0, 12.5, 1.00, 50.0))
+
+    def test_long_prompt_multiplier_boundary(self):
+        for model in ("claude-haiku-5-5", "claude-haiku-5-5-20260901", "haiku"):
+            self.assertEqual(cr.long_context_multiplier(model, 100_000), 1.0)
+            self.assertEqual(cr.long_context_multiplier(model, 100_001), 5.0)
+        for model in ("claude-haiku-4-5", "claude-opus-5-6", "claude-sonnet-5-6", ""):
+            self.assertEqual(cr.long_context_multiplier(model, 900_000), 1.0)
+
+    def test_long_prompt_is_priced_per_request(self):
+        sid = "33333333-2222-4333-8444-555555555555"
+        write_jsonl(self.project / f"{sid}.jsonl", [assistant("claude-opus-5-6", "p", 10, 0, 0, 10)])
+        write_jsonl(self.project / sid / "subagents" / "agent-l.jsonl", [
+            # Two short requests add up to more than the threshold but stay at the base price.
+            assistant("claude-haiku-5-5", "a", 0, 0, 60_000, 100),
+            assistant("claude-haiku-5-5", "b", 0, 0, 60_000, 100),
+            # Input, cache writes and cache reads all count toward the prompt length.
+            assistant("claude-haiku-5-5", "c", 1_000, 20_000, 80_000, 1_000),
+        ])
+        session = cr.collect_session(self.project, sid)
+        self.assertEqual(session["models"]["claude-haiku-5-5"]["subagent"]["long"]["turns"], 1)
+        base = (120_000 * 0.01 + 200 * 0.5) / 1e6
+        long = (1_000 * 0.1 + 20_000 * 0.125 + 80_000 * 0.01 + 1_000 * 0.5) / 1e6
+        summary = cr.summarize(session, cr.DEFAULT_PRICES)
+        row = next(r for r in summary["rows"] if r["role"] == "subagent")
+        self.assertAlmostEqual(row["usd"], base + 5 * long, places=12)
+        # Re-priced on the primary, which has no long-prompt tier: no surcharge.
+        on_opus = (1_000 * 4 + 20_000 * 5 + 200_000 * 0.2 + 1_200 * 20) / 1e6
+        primary = (10 * 4 + 10 * 20) / 1e6
+        self.assertAlmostEqual(summary["savings"]["counterfactual_usd"], primary + on_opus, places=12)
+        # The multiple also applies on top of a --prices row.
+        custom = dict(cr.DEFAULT_PRICES, **{"claude-haiku-5-5": (0.2, 0.25, 0.02, 1.0)})
+        row = next(r for r in cr.summarize(session, custom)["rows"] if r["role"] == "subagent")
+        self.assertAlmostEqual(row["usd"], 2 * (base + 5 * long), places=12)
+        fleet = cr.collect_fleet([self.project], cr.DEFAULT_PRICES, entrypoint="all")
+        haiku = [r for r in fleet["subagents"] if r["model"] == "claude-haiku-5-5"]
+        self.assertGreater(sum(r["usd"] for r in haiku), base + 5 * long - 1e-12)
 
     def test_fable_5_2_has_its_own_exact_price(self):
         self.assertEqual(cr.DEFAULT_PRICES["claude-fable-5-2"], (8.0, 10.0, 0.20, 40.0))
@@ -239,12 +287,12 @@ class TestSavingsCcusageRouting(unittest.TestCase):
     def test_savings_math(self):
         sv = self.summary["savings"]
         self.assertEqual(sv["primary_model"], "claude-opus-5-5")
-        self.assertAlmostEqual(sv["actual_usd"], 0.024 + 0.15 + 2.25, places=9)
+        self.assertAlmostEqual(sv["actual_usd"], 0.024 + 0.75 + 2.25, places=9)
         self.assertAlmostEqual(sv["counterfactual_usd"], 0.024 + 6.0 + 4.5, places=9)
-        self.assertAlmostEqual(sv["savings_usd"], 8.1, places=9)
-        self.assertAlmostEqual(sv["savings_pct"], 8.1 / 10.524 * 100, places=6)
+        self.assertAlmostEqual(sv["savings_usd"], 7.5, places=9)
+        self.assertAlmostEqual(sv["savings_pct"], 7.5 / 10.524 * 100, places=6)
         text = self.run_main("--debug-log", str(Path(self.tmp.name) / "none.log"))
-        self.assertIn("Savings vs all-frontier (same tokens on claude-opus-5-5): $8.10 (77.0%)", text)
+        self.assertIn("Savings vs all-frontier (same tokens on claude-opus-5-5): $7.50 (71.3%)", text)
         self.assertIn("different number of tokens", text)
         self.assertIn("no price for: claude-mystery-9", text)
         self.assertNotIn("Routing", text)

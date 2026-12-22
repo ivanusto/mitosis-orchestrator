@@ -41,13 +41,15 @@ model = "flash"
 "claude-mythos-5-2" = [8.0, 10.0, 0.20, 40.0]
 "claude-fable-5-1" = [10.0, 12.5, 0.25, 50.0]
 "claude-mythos-5-1" = [10.0, 12.5, 0.25, 50.0]
-"claude-fable-5" = [10.0, 12.5, 0.25, 50.0]
+"claude-fable-5" = [10.0, 12.5, 1.00, 50.0]
+"claude-opus-5-6" = [4.0, 5.0, 0.20, 20.0]
 "claude-opus-5-5" = [4.0, 5.0, 0.20, 20.0]
 "claude-opus-5" = [5.0, 6.25, 0.50, 25.0]
 "claude-opus-4-8" = [5.0, 6.25, 0.50, 25.0]
 "claude-opus-4-7" = [5.0, 6.25, 0.50, 25.0]
 "claude-opus-4-6" = [5.0, 6.25, 0.50, 25.0]
-"claude-sonnet-5-5" = [2.0, 2.5, 0.20, 10.0]
+"claude-sonnet-5-6" = [2.0, 2.5, 0.10, 10.0]
+"claude-sonnet-5-5" = [2.0, 2.5, 0.10, 10.0]
 "claude-sonnet-5" = [2.0, 2.5, 0.20, 10.0]
 "claude-sonnet-4-6" = [3.0, 3.75, 0.30, 15.0]
 "claude-haiku-5-5" = [0.10, 0.125, 0.01, 0.50]
@@ -56,13 +58,18 @@ model = "flash"
 # Short aliases used when a transcript records a bare tier name.
 [price_aliases]
 fable = "claude-fable-5-2"
-opus = "claude-opus-5-5"
-sonnet = "claude-sonnet-5-5"
+opus = "claude-opus-5-6"
+sonnet = "claude-sonnet-5-6"
 haiku = "claude-haiku-5-5"
 
 [cache]
 # 1h cache writes cost this multiple of the input price.
 one_hour_write_multiplier = 2.0
+
+[long_context]
+# A request whose prompt (input + cache writes + cache reads) is over the threshold bills every token category
+# at this multiple of the [prices] row: model = [threshold_tokens, multiplier].
+"claude-haiku-5-5" = [100000, 5.0]
 
 [fast]
 # Fast mode (transcript message.usage.speed == "fast") bills every token category at this multiple of standard.

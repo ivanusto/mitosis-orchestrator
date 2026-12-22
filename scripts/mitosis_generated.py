@@ -14,7 +14,7 @@ DEFAULT_PRIMARY_MODEL = 'Gemini 4 Hydrogen (High)'
 AGY_SCOUT_MODEL = 'flash_lite'
 AGY_WORKER_MODEL = 'flash'
 PRICES = {
-    'claude-fable-5': (10.0, 12.5, 0.25, 50.0),
+    'claude-fable-5': (10.0, 12.5, 1.0, 50.0),
     'claude-fable-5-1': (10.0, 12.5, 0.25, 50.0),
     'claude-fable-5-2': (8.0, 10.0, 0.2, 40.0),
     'claude-haiku-4-5': (1.0, 1.25, 0.1, 5.0),
@@ -26,18 +26,23 @@ PRICES = {
     'claude-opus-4-8': (5.0, 6.25, 0.5, 25.0),
     'claude-opus-5': (5.0, 6.25, 0.5, 25.0),
     'claude-opus-5-5': (4.0, 5.0, 0.2, 20.0),
+    'claude-opus-5-6': (4.0, 5.0, 0.2, 20.0),
     'claude-sonnet-4-6': (3.0, 3.75, 0.3, 15.0),
     'claude-sonnet-5': (2.0, 2.5, 0.2, 10.0),
-    'claude-sonnet-5-5': (2.0, 2.5, 0.2, 10.0),
+    'claude-sonnet-5-5': (2.0, 2.5, 0.1, 10.0),
+    'claude-sonnet-5-6': (2.0, 2.5, 0.1, 10.0),
 }
 PRICE_ALIASES = {
     'fable': 'claude-fable-5-2',
     'haiku': 'claude-haiku-5-5',
-    'opus': 'claude-opus-5-5',
-    'sonnet': 'claude-sonnet-5-5',
+    'opus': 'claude-opus-5-6',
+    'sonnet': 'claude-sonnet-5-6',
 }
 CACHE_1H_WRITE_MULTIPLIER = 2.0
 FAST_MODE_MULTIPLIER = 2.0
+LONG_CONTEXT = {
+    'claude-haiku-5-5': (100000, 5.0),
+}
 REPORT_HEADERS = ('STATUS', 'FILES_CHANGED', 'VERIFICATION', 'NOTES')
 REPORT_STATUS_VALUES = ('COMPLETED', 'BLOCKED', 'FAILED')
 REPORT_SCOUT_MAX_CHARS = 1600
@@ -48,7 +53,7 @@ REPORT_FORMAT_SCOUT = 'REPORT FORMAT:\nReturn only these four headers (plus up t
 REPORT_FORMAT_WORKER = 'REPORT FORMAT:\nReturn only these four headers (plus up to 10 `- ` bullet lines under NOTES if needed):\nSTATUS: COMPLETED | BLOCKED | FAILED\nFILES_CHANGED: <comma-separated paths or NONE>\nVERIFICATION: <one sentence stating the command run and its exit result>\nNOTES: <one sentence of findings or up to 10 bullets; when BLOCKED or FAILED, include a file:// log URI>'
 REPORT_BLOCK_REASON = "[Mitosis Orchestrator] Your final message must be the bounded four-header report ({error}). Reply again with exactly these lines and nothing else (no preamble, no code fences, at most {max_chars} characters; file:// link targets are not counted):\nSTATUS: COMPLETED | BLOCKED | FAILED\nFILES_CHANGED: <comma-separated paths or NONE>\nVERIFICATION: <one sentence stating the command run and its exit result>\nNOTES: <one sentence or up to 10 '- ' bullets; when BLOCKED or FAILED, workers include a file://.../*.log URI and scouts say what was denied or missing>"
 COMPAT = {
-    'claude': {'verified': '2.1.353', 'verified_on': '2026-12-19', 'method': 'headless runs in auto mode with opus as primary: built-in Explore, flash-lite-scout and flash-worker on the release code, and a flash-worker run on a copy with the worker report limit lowered to 300 characters to exercise the handback rewrite', 'note': 'Since 2.1.353 a SubagentStop for a subagent that reports through `SubagentHandback` carries the report in `last_assistant_message` and can block it. The plugin still checks the handback in PreToolUse first and shares one rewrite per subagent (`report_nagged`) with SubagentStop: in the test the 562-character report was denied once, the 211-character resend passed, and SubagentStop did not block again. No other payload key was added or removed against 2.1.346 in the headless scenario.', 'fixtures': '2.1.353'},
+    'claude': {'verified': '2.1.354', 'verified_on': '2026-12-22', 'method': 'headless runs in auto mode with opus (Opus 5.6) as primary: built-in Explore, flash-lite-scout and flash-worker on the release code, and a flash-worker run on a copy with the worker report limit lowered to 300 characters to exercise the handback rewrite', 'note': 'From 2.1.354 `opus` and `sonnet` resolve to Opus 5.6 and Sonnet 5.6 on most plans: the primary ran `claude-opus-5-6`, the worker `claude-sonnet-5-6`, the scout and the Explore lookup `claude-haiku-5-5`, all `pin_verified`. 2.1.354 reverts SubagentStop access to structured output; a report sent through `SubagentHandback` is not affected and is still in `last_assistant_message`. The plugin checks the handback in PreToolUse first and shares one rewrite per subagent with SubagentStop: in the test a 1,150-character report was denied once and the 262-character resend passed. No payload key was removed against 2.1.353.', 'fixtures': '2.1.354'},
     'codex': {'verified': '0.179.0', 'verified_on': '2026-12-19', 'method': 'isolated CODEX_HOME with the branch plugin, hooks trusted in the TUI: gpt-6.3-astra (medium) as primary spawning an explorer and a worker through `codex exec`, plus the hook-trust oracle against the 0.179.0 app-server', 'note': "Payload shapes are unchanged against 0.177.4. With gpt-6.3-astra as primary the explorer ran `gpt-6-luna` and the worker `gpt-6.1-terra`, both `pin_verified` with valid reports, and every hook Completed. Codex 0.178 makes GPT-6.3 Astra the default model of new chats when none is configured, and 2.10 makes it the plugin's default primary too. The hidden `gpt-reserve` model (enrollment only) is not a frontier primary. 0.178 was not tested separately.", 'fixtures': '0.179.0'},
     'agy': {'verified': '1.6.1', 'verified_on': '2026-12-19', 'method': 'headless /orchestrate run in an isolated HOME with gemini-helium-high as primary and AGY_MITOSIS_WORKER_MODEL=gemini-helium-medium: a failing command, a scout and a worker, plus control runs of flash-worker with and without a model in its definition', 'note': 'Payload shapes are unchanged against 1.5.30 and the native hooks.json (with PreInvocation) still loads. Gemini Helium ids are `gemini-helium-{low,medium,high,xhigh}` (no "4") and the `invoke_subagent` `Model` enum takes labels such as `Gemini Helium (Medium)`. An agent definition\'s `model` wins over `Model`, so the Helium worker uses the generated `flash-worker-helium` definition, which has none: it ran `gemini-helium-medium`. In these runs `flash` resolved to `gemini-4-hydrogen-tiered-high` and `flash_lite` to `gemini-3.5-flash-lite`. 1.6.1 also loads Agent Plugins 1.1.0 portable hooks. The plugin keeps the native format.', 'fixtures': '1.6.1'},
 }

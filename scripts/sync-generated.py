@@ -238,6 +238,7 @@ def build_module(models: dict, report: dict, compat: dict) -> str:
         ("PRICE_ALIASES", aliases),
         ("CACHE_1H_WRITE_MULTIPLIER", float(models["cache"]["one_hour_write_multiplier"])),
         ("FAST_MODE_MULTIPLIER", float(models["fast"]["multiplier"])),
+        ("LONG_CONTEXT", {k: (int(v[0]), float(v[1])) for k, v in sorted(models["long_context"].items())}),
         ("REPORT_HEADERS", tuple(report["headers"])),
         ("REPORT_STATUS_VALUES", tuple(report["status_values"])),
         ("REPORT_SCOUT_MAX_CHARS", int(report["scout_max_chars"])),

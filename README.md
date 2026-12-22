@@ -36,7 +36,7 @@ A real Claude Code session (Opus 5.5 primary) running `/orchestrate` on a small 
 
 <p align="center"><img src="./assets/screenshots/orchestrate-en.png" width="820" alt="Claude Code session: the primary dispatches a flash-lite-scout and a flash-worker, then verifies the tests" /></p>
 
-`scripts/mitosis-cost-report.py` on a run of the same task: the scout ran on haiku, the worker on sonnet, and the primary still accounts for most of the cost (orchestration did not make this run cheaper; see the comparison below) (see [Choosing the Primary Model](./docs/cost.md#choosing-the-primary-model-on-claude-code-fable-52-vs-opus-55)):
+`scripts/mitosis-cost-report.py` on a run of the same task: the scout ran on haiku, the worker on sonnet, and the primary still accounts for most of the cost (orchestration did not make this run cheaper; see the comparison below) (see [Choosing the Primary Model](./docs/cost.md#choosing-the-primary-model-on-claude-code-fable-52-vs-opus-56)):
 
 <p align="center"><img src="./assets/screenshots/cost.png" width="820" alt="Cost ledger: haiku scout, sonnet worker, opus primary, total 0.41 USD" /></p>
 
@@ -98,7 +98,7 @@ Mitosis Orchestrator is vendor-agnostic at the primary tier across all 3 platfor
 | Provider | Supported Primary Orchestrator Models | Auto-Filtered Small Tiers (Blocked as Primary) |
 | :--- | :--- | :--- |
 | **OpenAI** (Codex CLI / API) | **`gpt-6.3-astra`**, `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-sol`, **`gpt-5.6-sol`**, `gpt-5.6-terra`, `gpt-6.1-terra`, `gpt-6-astra`, `o1`, `o3`, `o4` | `gpt-5.6-luna`, `gpt-6-luna`, `gpt-5.4-mini`, `o4-mini`, `o3-mini`, `gpt-4.1-mini` |
-| **Anthropic** (Claude Code) | **`fable`** (Claude Fable 5.2), **`opus`** (Claude Opus 5.5), `sonnet` (Claude Sonnet 5.5) | `haiku` (Claude Haiku 5.5, `claude-haiku-*`) |
+| **Anthropic** (Claude Code) | **`fable`** (Claude Fable 5.2), **`opus`** (Claude Opus 5.6), `sonnet` (Claude Sonnet 5.6) | `haiku` (Claude Haiku 5.5, `claude-haiku-*`) |
 | **Google Gemini** (Antigravity `agy`) | `Gemini Helium (Medium / High / XHigh)` (agy 1.6.1+), `Gemini 4 Hydrogen (High / XHigh)` (default: High), `Gemini 4 Carbon (High / Medium)` (agy 1.5.5+, ADC sign-in only), `Gemini 4 Neon (Low / Medium / High / XHigh)` (agy 1.5.11+), `Gemini 4 Argon (High / Medium)` (still recognised; `agy models` 1.5.30 no longer lists it), `Orchestrator (Neon / Carbon / Argon)` (agy 1.5.7+), `Gemini Pro`, `Gemini Ultra` | `gemini-3-flash`, `gemini-flash-lite`, `gemini-nano`, `Gemini Helium (Low)`, `Gemini 4 Hydrogen (Low / Medium)` |
 | **xAI** | `Grok 3`, `Grok 4`, `grok-3`, `grok-4`, `grok-3-thinking` | `grok-3-mini`, `grok-3-mini-fast` |
 | **DeepSeek** | `DeepSeek-R1`, `DeepSeek-V3`, `deepseek-reasoner`, `deepseek-chat` | `deepseek-lite` |
@@ -111,11 +111,12 @@ Mitosis Orchestrator is vendor-agnostic at the primary tier across all 3 platfor
 
 ---
 
-## Choosing the Primary Model on Claude Code: Fable 5.2 vs Opus 5.5
+## Choosing the Primary Model on Claude Code: Fable 5.2 vs Opus 5.6
 
 - Recommended default: `opus` at `medium` effort. Scouts (`haiku`) and workers (`sonnet`) are pinned by the hook.
 - Use `fable` for multi-hour autonomous runs, ambiguous specifications, cross-cutting refactors with subtle invariants and deep review.
-- Fable 5.2 costs 2x Opus 5.5 (8 / 40 against 4 / 20 per MTok; a 1-hour cache write is 16 against 8). In a three-task check on 2026-11-10, Opus 5.5 was cheaper per task than Fable 5.2, while Fable 5.2 was 8% to 32% faster than Fable 5.1 (n=3 each, a small sample).
+- Since Claude Code 2.1.354 the `opus` and `sonnet` aliases resolve to Opus 5.6 and Sonnet 5.6 on most plans (Enterprise admins turn them on first). Prices are the same as 5.5, and the pins need no change.
+- Fable 5.2 costs 2x Opus 5.6 (8 / 40 against 4 / 20 per MTok; a 1-hour cache write is 16 against 8). In a three-task check on 2026-11-10, before 5.6 existed, Opus 5.5 was cheaper per task than Fable 5.2, while Fable 5.2 was 8% to 32% faster than Fable 5.1 (n=3 each, a small sample).
 - Fast mode bills every token category at 2x; `mitosis-cost-report.py` reads `usage.speed` from the transcript and prices those turns accordingly.
 - The primary is 70% to 85% of the spend in the sessions measured on Fable 5.1, so the primary model and its effort are the biggest cost lever.
 - Prices, a worked example, the cost report and daughter-cell tuning: [docs/cost.md](./docs/cost.md).
@@ -162,11 +163,11 @@ The CLI versions this plugin release was actually verified on. A newer CLI is un
 
 | Platform | Verified version | Verified on | Method |
 | --- | --- | --- | --- |
-| Claude Code | 2.1.353 | 2026-12-19 | headless runs in auto mode with opus as primary: built-in Explore, flash-lite-scout and flash-worker on the release code, and a flash-worker run on a copy with the worker report limit lowered to 300 characters to exercise the handback rewrite |
+| Claude Code | 2.1.354 | 2026-12-22 | headless runs in auto mode with opus (Opus 5.6) as primary: built-in Explore, flash-lite-scout and flash-worker on the release code, and a flash-worker run on a copy with the worker report limit lowered to 300 characters to exercise the handback rewrite |
 | Codex CLI | 0.179.0 | 2026-12-19 | isolated CODEX_HOME with the branch plugin, hooks trusted in the TUI: gpt-6.3-astra (medium) as primary spawning an explorer and a worker through `codex exec`, plus the hook-trust oracle against the 0.179.0 app-server |
 | agy | 1.6.1 | 2026-12-19 | headless /orchestrate run in an isolated HOME with gemini-helium-high as primary and AGY_MITOSIS_WORKER_MODEL=gemini-helium-medium: a failing command, a scout and a worker, plus control runs of flash-worker with and without a model in its definition |
 
-- Claude Code: Since 2.1.353 a SubagentStop for a subagent that reports through `SubagentHandback` carries the report in `last_assistant_message` and can block it. The plugin still checks the handback in PreToolUse first and shares one rewrite per subagent (`report_nagged`) with SubagentStop: in the test the 562-character report was denied once, the 211-character resend passed, and SubagentStop did not block again. No other payload key was added or removed against 2.1.346 in the headless scenario.
+- Claude Code: From 2.1.354 `opus` and `sonnet` resolve to Opus 5.6 and Sonnet 5.6 on most plans: the primary ran `claude-opus-5-6`, the worker `claude-sonnet-5-6`, the scout and the Explore lookup `claude-haiku-5-5`, all `pin_verified`. 2.1.354 reverts SubagentStop access to structured output; a report sent through `SubagentHandback` is not affected and is still in `last_assistant_message`. The plugin checks the handback in PreToolUse first and shares one rewrite per subagent with SubagentStop: in the test a 1,150-character report was denied once and the 262-character resend passed. No payload key was removed against 2.1.353.
 - Codex CLI: Payload shapes are unchanged against 0.177.4. With gpt-6.3-astra as primary the explorer ran `gpt-6-luna` and the worker `gpt-6.1-terra`, both `pin_verified` with valid reports, and every hook Completed. Codex 0.178 makes GPT-6.3 Astra the default model of new chats when none is configured, and 2.10 makes it the plugin's default primary too. The hidden `gpt-reserve` model (enrollment only) is not a frontier primary. 0.178 was not tested separately.
 - agy: Payload shapes are unchanged against 1.5.30 and the native hooks.json (with PreInvocation) still loads. Gemini Helium ids are `gemini-helium-{low,medium,high,xhigh}` (no "4") and the `invoke_subagent` `Model` enum takes labels such as `Gemini Helium (Medium)`. An agent definition's `model` wins over `Model`, so the Helium worker uses the generated `flash-worker-helium` definition, which has none: it ran `gemini-helium-medium`. In these runs `flash` resolved to `gemini-4-hydrogen-tiered-high` and `flash_lite` to `gemini-3.5-flash-lite`. 1.6.1 also loads Agent Plugins 1.1.0 portable hooks. The plugin keeps the native format.
 <!-- END GENERATED: compat -->
@@ -176,7 +177,7 @@ The CLI versions this plugin release was actually verified on. A newer CLI is un
 ```bash
 git clone https://github.com/ivanusto/mitosis-orchestrator.git ~/mitosis-orchestrator
 agy plugin install ~/mitosis-orchestrator
-agy plugin list            # mitosis-orchestrator (enabled, 2.10.1)
+agy plugin list            # mitosis-orchestrator (enabled, 2.10.2)
 ```
 
 Alternatively clone straight into the global plugin directory; `agy` loads every directory under it automatically:

@@ -554,6 +554,11 @@ class TestPrimaryModelGuard(HookBase):
             with self.subTest(name=name):
                 self.assertTrue(eo.is_frontier_tier(name))
 
+    def test_opus_and_sonnet_5_6_are_frontier(self):
+        for name in ("claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-6[1m]", "global.anthropic.claude-opus-5-6"):
+            with self.subTest(name=name):
+                self.assertTrue(eo.is_frontier_tier(name))
+
     def test_small_tier_rejections(self):
         rejections = (
             "grok-3-mini",

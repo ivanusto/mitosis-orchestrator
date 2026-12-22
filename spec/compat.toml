@@ -4,13 +4,13 @@
 # `note_zh` are the Traditional Chinese texts used by README.zh-TW.md.
 
 [claude]
-verified = "2.1.353"
-verified_on = "2026-12-19"
-method = "headless runs in auto mode with opus as primary: built-in Explore, flash-lite-scout and flash-worker on the release code, and a flash-worker run on a copy with the worker report limit lowered to 300 characters to exercise the handback rewrite"
-method_zh = "以 opus 為主核，在 auto mode 下做 headless 實跑：用發行版程式碼跑內建 Explore、flash-lite-scout 與 flash-worker，另用把 worker 報告上限降到 300 字元的副本跑一次 flash-worker，測試 handback 退件重交"
-fixtures = "2.1.353"
-note = "Since 2.1.353 a SubagentStop for a subagent that reports through `SubagentHandback` carries the report in `last_assistant_message` and can block it. The plugin still checks the handback in PreToolUse first and shares one rewrite per subagent (`report_nagged`) with SubagentStop: in the test the 562-character report was denied once, the 211-character resend passed, and SubagentStop did not block again. No other payload key was added or removed against 2.1.346 in the headless scenario."
-note_zh = "自 2.1.353 起，以 `SubagentHandback` 回報的子代理，其 SubagentStop 會在 `last_assistant_message` 帶上報告，而且可以退件。本外掛仍先在 PreToolUse 檢查 handback，並與 SubagentStop 共用每個子代理一次的重寫機會（`report_nagged`）：實測 562 字元的報告被退件一次，211 字元的重交通過，SubagentStop 沒有再次退件。headless 情境下，與 2.1.346 相比沒有其他 payload 鍵增減。"
+verified = "2.1.354"
+verified_on = "2026-12-22"
+method = "headless runs in auto mode with opus (Opus 5.6) as primary: built-in Explore, flash-lite-scout and flash-worker on the release code, and a flash-worker run on a copy with the worker report limit lowered to 300 characters to exercise the handback rewrite"
+method_zh = "以 opus（Opus 5.6）為主核，在 auto mode 下做 headless 實跑：用發行版程式碼跑內建 Explore、flash-lite-scout 與 flash-worker，另用把 worker 報告上限降到 300 字元的副本跑一次 flash-worker，測試 handback 退件重交"
+fixtures = "2.1.354"
+note = "From 2.1.354 `opus` and `sonnet` resolve to Opus 5.6 and Sonnet 5.6 on most plans: the primary ran `claude-opus-5-6`, the worker `claude-sonnet-5-6`, the scout and the Explore lookup `claude-haiku-5-5`, all `pin_verified`. 2.1.354 reverts SubagentStop access to structured output; a report sent through `SubagentHandback` is not affected and is still in `last_assistant_message`. The plugin checks the handback in PreToolUse first and shares one rewrite per subagent with SubagentStop: in the test a 1,150-character report was denied once and the 262-character resend passed. No payload key was removed against 2.1.353."
+note_zh = "自 2.1.354 起，多數方案的 `opus` 與 `sonnet` 解析為 Opus 5.6 與 Sonnet 5.6：實跑中主核為 `claude-opus-5-6`、worker 為 `claude-sonnet-5-6`、scout 與 Explore 查找為 `claude-haiku-5-5`，`pin_verified` 皆成立。2.1.354 還原了 SubagentStop 對 structured output 的存取，以 `SubagentHandback` 交出的報告不受影響，仍在 `last_assistant_message`。本外掛先在 PreToolUse 檢查 handback，並與 SubagentStop 共用每個子代理一次的重寫機會：實測 1,150 字元的報告被退件一次，262 字元的重交通過。與 2.1.353 相比，沒有 payload 鍵被移除。"
 
 [codex]
 verified = "0.179.0"

@@ -73,6 +73,8 @@ ALIASES = dict(_GEN.PRICE_ALIASES)
 CACHE_1H_WRITE_MULTIPLIER = _GEN.CACHE_1H_WRITE_MULTIPLIER
 # Fast mode (message.usage.speed == "fast") bills every token category at this multiple of standard.
 FAST_MODE_MULTIPLIER = _GEN.FAST_MODE_MULTIPLIER
+# model -> (prompt tokens, multiplier): a request with a longer prompt bills every token category at the multiple.
+LONG_CONTEXT: Dict[str, Tuple[int, float]] = dict(_GEN.LONG_CONTEXT)
 
 USAGE_FIELDS = ("input", "cache_write", "cache_read", "output", "thinking")
 
@@ -123,7 +125,16 @@ def price_for(model: str, prices: Dict[str, Tuple[float, float, float, float]]) 
     return prices.get(best) if best else None
 
 
-def _usage_of(record: Dict[str, Any]) -> Optional[Dict[str, int]]:
+def long_context_multiplier(model: str, prompt_tokens: int) -> float:
+    """Price multiple of one request by its prompt length (1.0 for models without a long-prompt tier)."""
+    name = ALIASES.get(model, model)
+    for known, (threshold, multiplier) in LONG_CONTEXT.items():
+        if name.startswith(known) and prompt_tokens > threshold:
+            return multiplier
+    return 1.0
+
+
+def _usage_of(record: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     message = record.get("message")
     if not isinstance(message, dict):
         return None
@@ -131,11 +142,15 @@ def _usage_of(record: Dict[str, Any]) -> Optional[Dict[str, int]]:
     if not isinstance(usage, dict):
         return None
     details = usage.get("output_tokens_details") or {}
+    tokens_in = int(usage.get("input_tokens") or 0)
+    cache_write = int(usage.get("cache_creation_input_tokens") or 0)
+    cache_read = int(usage.get("cache_read_input_tokens") or 0)
     return {
         "fast": usage.get("speed") == "fast",
-        "input": int(usage.get("input_tokens") or 0),
-        "cache_write": int(usage.get("cache_creation_input_tokens") or 0),
-        "cache_read": int(usage.get("cache_read_input_tokens") or 0),
+        "long": long_context_multiplier(str(message.get("model") or ""), tokens_in + cache_write + cache_read),
+        "input": tokens_in,
+        "cache_write": cache_write,
+        "cache_read": cache_read,
         "output": int(usage.get("output_tokens") or 0),
         "thinking": int(details.get("thinking_tokens") or 0) if isinstance(details, dict) else 0,
     }
@@ -218,6 +233,11 @@ def collect_session(project_dir: Path, session_id: str) -> Dict[str, Any]:
             fast["turns"] += 1
             for f in USAGE_FIELDS:
                 fast[f] += usage[f]
+        if usage["long"] != 1.0:
+            long = bucket.setdefault("long", {"multiplier": usage["long"], "turns": 0, **{f: 0 for f in USAGE_FIELDS}})
+            long["turns"] += 1
+            for f in USAGE_FIELDS:
+                long[f] += usage[f]
     return {
         "session_id": session_id,
         "project_dir": str(project_dir),
@@ -240,16 +260,21 @@ def _base_cost(usage: Dict[str, Any], price: Tuple[float, float, float, float], 
 
 
 def cost_usd(usage: Dict[str, Any], price: Optional[Tuple[float, float, float, float]], cache_ttl: str = "5m",
-             use_fast: bool = True) -> Optional[float]:
+             surcharges: bool = True) -> Optional[float]:
     """USD for one usage bucket. `cache_ttl` picks the cache-write rate: 5m = table value, 1h = 2x input.
 
-    Tokens in usage["fast"] (records with usage.speed == "fast") cost FAST_MODE_MULTIPLIER x on every category."""
+    Tokens in usage["fast"] (records with usage.speed == "fast") cost FAST_MODE_MULTIPLIER x on every category, and tokens in
+    usage["long"] (requests over the model's long-prompt threshold) cost that bucket's multiplier. Both also apply on top
+    of a --prices row. `surcharges=False` leaves both out, e.g. to re-price the tokens on another model."""
     if price is None:
         return None
     total = _base_cost(usage, price, cache_ttl)
-    fast = usage.get("fast") if use_fast else None
+    fast = usage.get("fast") if surcharges else None
     if isinstance(fast, dict):
         total += (FAST_MODE_MULTIPLIER - 1.0) * _base_cost(fast, price, cache_ttl)
+    long = usage.get("long") if surcharges else None
+    if isinstance(long, dict):
+        total += (long["multiplier"] - 1.0) * _base_cost(long, price, cache_ttl)
     return total
 
 
@@ -285,7 +310,7 @@ def compute_savings(
             continue
         actual += r["usd"]
         if r["role"] == "subagent":
-            counterfactual += cost_usd(r, primary_price, subagent_cache_ttl, use_fast=False) or 0.0
+            counterfactual += cost_usd(r, primary_price, subagent_cache_ttl, surcharges=False) or 0.0
         else:
             counterfactual += r["usd"]
     saved = counterfactual - actual
@@ -330,7 +355,7 @@ def summarize(
                     fast_total[f] += fast[f]
                 fast_total["turns"] += fast["turns"]
                 ttl = primary_cache_ttl if role == "primary" else subagent_cache_ttl
-                fast_usd += FAST_MODE_MULTIPLIER * (cost_usd(fast, price, ttl, use_fast=False) or 0.0)
+                fast_usd += FAST_MODE_MULTIPLIER * (cost_usd(fast, price, ttl, surcharges=False) or 0.0)
     total_tokens = {r: sum(v for k, v in totals[r].items() if k != "thinking") for r in totals}
     all_tokens = total_tokens["primary"] + total_tokens["subagent"]
     all_usd = totals_usd["primary"] + totals_usd["subagent"]
@@ -634,14 +659,15 @@ def _scan_transcript(
                         tool_seen[bid] = {"sid": sid, "name": str(block.get("name") or "")}
 
 
-def _cost_parts(usage: Dict[str, int], price: Optional[Tuple[float, float, float, float]], ttl: str) -> Dict[str, float]:
+def _cost_parts(usage: Dict[str, Any], price: Optional[Tuple[float, float, float, float]], ttl: str) -> Dict[str, float]:
     if price is None:
         return {"input": 0.0, "cache_write": 0.0, "cache_read": 0.0, "output": 0.0}
     p_in, p_cw, p_cr, p_out = price
     if ttl == "1h":
         p_cw = CACHE_1H_WRITE_MULTIPLIER * p_in
-    return {"input": usage["input"] * p_in / 1e6, "cache_write": usage["cache_write"] * p_cw / 1e6,
-            "cache_read": usage["cache_read"] * p_cr / 1e6, "output": usage["output"] * p_out / 1e6}
+    scale = usage.get("long", 1.0) / 1e6  # one request: 1.0, or the long-prompt multiple
+    return {"input": usage["input"] * p_in * scale, "cache_write": usage["cache_write"] * p_cw * scale,
+            "cache_read": usage["cache_read"] * p_cr * scale, "output": usage["output"] * p_out * scale}
 
 
 def collect_fleet(

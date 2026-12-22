@@ -1,6 +1,6 @@
 {
   "name": "mitosis-orchestrator",
-  "version": "2.10.1",
+  "version": "2.10.2",
   "description": "Frontier primary agent (gpt-6.3-astra by default, gpt-6.2-sol supported) with subagents pinned to gpt-6-luna scouts and gpt-6.1-terra workers, enforced by lifecycle hooks. Also pins Gemini Helium (Medium+), Gemini 4 Hydrogen/Neon/Carbon and Claude Fable/Opus/Sonnet primaries on the other platforms.",
   "author": {
     "name": "ivanusto"

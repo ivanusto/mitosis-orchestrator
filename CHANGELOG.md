@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.10.2 - 2026-12-22
+
+Claude Opus 5.6 and Sonnet 5.6, Claude Code 2.1.354, and corrected prices in the cost report.
+
+**After updating.** On Claude Code, start a new session. On Codex, run `codex plugin add mitosis-orchestrator@mitosis-orchestrator` and accept the hook review. On agy, start a new session.
+
+### Added
+- Prices for `claude-opus-5-6` (4 / 20, cache read 0.20) and `claude-sonnet-5-6` (2 / 10, cache read 0.10). Before this, the cost report matched them by prefix to Opus 5 and Sonnet 5. The `opus` and `sonnet` price aliases now point to 5.6.
+- The cost report prices Haiku 5.5 requests with a prompt over 100,000 tokens at 5x on every token category, per request (`[long_context]` in `spec/models.toml`). The multiple also applies on top of a `--prices` row, and is left out when subagent tokens are re-priced on the primary model.
+
+### Fixed
+- Cache read price of `claude-sonnet-5-5`: 0.10, not 0.20. Cache read price of `claude-fable-5`: 1.00, not 0.25. Checked against the official price list on 2026-12-22.
+- **Earlier subagent costs were too high.** The same transcripts, 2026-11-30 to 2026-12-20, one machine: subagents 44.32 USD with the 2.10.1 prices and 35.33 USD now (sonnet lower, haiku web fetches 0.96 to 1.42 USD); the primary's 1,194.67 USD is unchanged. The subagent figures in the 2.10.1 notes were computed with the old prices. The conclusion there stands: the plugin protects context, and the primary drives the cost.
+
+### Compatibility
+- Claude Code 2.1.354: verified in headless auto mode with Opus 5.6 as primary. Pins resolve to Sonnet 5.6 and Haiku 5.5, and the handback report check still works. No hook change was needed. Fixtures added.
+- Codex 0.179.0 and agy 1.6.1 are still the newest stable versions and were verified for 2.10.0, so they were not rerun.
+- Worker effort stays `medium`, which is also the Sonnet 5.6 default (Sonnet 5.5 defaulted to `high`). Routing rules and agent prompts are unchanged.
+
 ## 2.10.1 - 2026-12-20
 
 Routing fixes from a new blind test set (v10) and probes, plus a usage measurement. No CLI changes.

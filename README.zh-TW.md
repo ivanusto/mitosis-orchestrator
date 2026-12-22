@@ -36,7 +36,7 @@
 
 <p align="center"><img src="./assets/screenshots/orchestrate-zh.png" width="820" alt="Claude Code 工作階段：主核派出 flash-lite-scout 與 flash-worker，再自行驗證測試" /></p>
 
-同一場工作階段的 `scripts/mitosis-cost-report.py` 報表：scout 跑在 haiku、worker 跑在 sonnet，費用大部分仍來自主核（編排並未讓這次執行變便宜，見下方對照實驗；見 [Claude Code 主核模型選擇](./docs/cost.zh-TW.md#claude-code-主核模型選擇fable-51-與-opus-55)）：
+同一場工作階段的 `scripts/mitosis-cost-report.py` 報表：scout 跑在 haiku、worker 跑在 sonnet，費用大部分仍來自主核（編排並未讓這次執行變便宜，見下方對照實驗；見 [Claude Code 主核模型選擇](./docs/cost.zh-TW.md#claude-code-主核模型選擇fable-52-與-opus-56)）：
 
 <p align="center"><img src="./assets/screenshots/cost.png" width="820" alt="費用報表：haiku 偵察者、sonnet 執行者、opus 主核，合計 0.41 美元" /></p>
 
@@ -98,7 +98,7 @@ Mitosis Orchestrator 在三大平台都支援尖端推理模型擔任主核，�
 | 模型廠商 | 支援作為主代理的尖端模型 (Primary Orchestrator) | 自動攔截的輕量級模型 (Small-Tier Filter) |
 | :--- | :--- | :--- |
 | **OpenAI** (Codex CLI / API) | **`gpt-6.3-astra`**、`gpt-6.2-sol`、`gpt-6.2-astra`、`gpt-6.1-sol`、**`gpt-5.6-sol`**、`gpt-5.6-terra`、`gpt-6.1-terra`、`gpt-6-astra`、`o1`、`o3`、`o4` | `gpt-5.6-luna`、`gpt-6-luna`、`gpt-5.4-mini`、`o4-mini`、`o3-mini`、`gpt-4.1-mini` |
-| **Anthropic** (Claude Code) | **`fable`**（Claude Fable 5.2）、**`opus`**（Claude Opus 5.5）、`sonnet`（Claude Sonnet 5.5） | `haiku`（Claude Haiku 5.5、`claude-haiku-*`） |
+| **Anthropic** (Claude Code) | **`fable`**（Claude Fable 5.2）、**`opus`**（Claude Opus 5.6）、`sonnet`（Claude Sonnet 5.6） | `haiku`（Claude Haiku 5.5、`claude-haiku-*`） |
 | **Google Gemini** (Antigravity `agy`) | `Gemini Helium (Medium / High / XHigh)`（agy 1.6.1 以上）、`Gemini 4 Hydrogen (High / XHigh)`（預設 High）、`Gemini 4 Carbon (High / Medium)`（agy 1.5.5 以上，僅限 ADC 登入）、`Gemini 4 Neon (Low / Medium / High / XHigh)`（agy 1.5.11 以上）、`Gemini 4 Argon (High / Medium)`（仍可辨識；agy 1.5.30 的 `agy models` 已不再列出）、`Orchestrator (Neon / Carbon / Argon)`（agy 1.5.7 以上）、`Gemini Pro`、`Gemini Ultra` | `gemini-3-flash`、`gemini-flash-lite`、`gemini-nano`、`Gemini Helium (Low)`、`Gemini 4 Hydrogen (Low / Medium)` |
 | **xAI** | `Grok 3`、`Grok 4`、`grok-3`、`grok-4`、`grok-3-thinking` | `grok-3-mini`、`grok-3-mini-fast` |
 | **DeepSeek** | `DeepSeek-R1`、`DeepSeek-V3`、`deepseek-reasoner`、`deepseek-chat` | `deepseek-lite` |
@@ -111,11 +111,12 @@ Mitosis Orchestrator 在三大平台都支援尖端推理模型擔任主核，�
 
 ---
 
-## Claude Code 主核模型選擇：Fable 5.2 與 Opus 5.5
+## Claude Code 主核模型選擇：Fable 5.2 與 Opus 5.6
 
 - 建議預設：`opus` 搭配 `medium` effort；scout（`haiku`）與 worker（`sonnet`）由 hook 釘定。
 - 數小時自主長跑、需求模糊、牽涉隱含不變量的跨模組重構與深度審查，改用 `fable`。
-- Fable 5.2 的價格是 Opus 5.5 的 2 倍（每百萬 token 為 8／40 對 4／20，1 小時快取寫入為 16 對 8）。2026-11-10 的三項任務對照中，Opus 5.5 每項任務都比 Fable 5.2 便宜，而 Fable 5.2 比 Fable 5.1 快 8% 到 32%（各 n=3，樣本很小）。
+- 自 Claude Code 2.1.354 起，多數方案的 `opus` 與 `sonnet` 別名會解析為 Opus 5.6 與 Sonnet 5.6（Enterprise 需由管理員先開啟）。價格與 5.5 相同，釘定設定不必更改。
+- Fable 5.2 的價格是 Opus 5.6 的 2 倍（每百萬 token 為 8／40 對 4／20，1 小時快取寫入為 16 對 8）。2026-11-10（5.6 尚未發表）的三項任務對照中，Opus 5.5 每項任務都比 Fable 5.2 便宜，而 Fable 5.2 比 Fable 5.1 快 8% 到 32%（各 n=3，樣本很小）。
 - 快速模式對每一類 token 以 2 倍計費；`mitosis-cost-report.py` 會讀取對話紀錄的 `usage.speed` 並據以計價。
 - 在 Fable 5.1 上量測的 session 中，主核占總費用 70% 到 85%，因此主核模型與 effort 是最大的成本控制桿。
 - 價格、示例試算、成本報表與子細胞調整，見 [docs/cost.zh-TW.md](./docs/cost.zh-TW.md)。
@@ -162,11 +163,11 @@ Mitosis Orchestrator 在三大平台都支援尖端推理模型擔任主核，�
 
 | 平台 | 已驗證版本 | 驗證日期 | 方式 |
 | --- | --- | --- | --- |
-| Claude Code | 2.1.353 | 2026-12-19 | 以 opus 為主核，在 auto mode 下做 headless 實跑：用發行版程式碼跑內建 Explore、flash-lite-scout 與 flash-worker，另用把 worker 報告上限降到 300 字元的副本跑一次 flash-worker，測試 handback 退件重交 |
+| Claude Code | 2.1.354 | 2026-12-22 | 以 opus（Opus 5.6）為主核，在 auto mode 下做 headless 實跑：用發行版程式碼跑內建 Explore、flash-lite-scout 與 flash-worker，另用把 worker 報告上限降到 300 字元的副本跑一次 flash-worker，測試 handback 退件重交 |
 | Codex CLI | 0.179.0 | 2026-12-19 | 隔離的 CODEX_HOME 安裝分支版外掛，並在 TUI 中信任 hook：以 gpt-6.3-astra（medium）為主核，透過 `codex exec` 派出 explorer 與 worker，另以 hook 信任雜湊 oracle 對 0.179.0 的 app-server 比對 |
 | agy | 1.6.1 | 2026-12-19 | 在隔離的 HOME 中，以 gemini-helium-high 為主核並設定 AGY_MITOSIS_WORKER_MODEL=gemini-helium-medium，做 headless /orchestrate 實跑：一次失敗的指令、一個偵察子代理、一個執行子代理，另做 flash-worker 定義檔有無 model 欄位的對照 |
 
-- Claude Code：自 2.1.353 起，以 `SubagentHandback` 回報的子代理，其 SubagentStop 會在 `last_assistant_message` 帶上報告，而且可以退件。本外掛仍先在 PreToolUse 檢查 handback，並與 SubagentStop 共用每個子代理一次的重寫機會（`report_nagged`）：實測 562 字元的報告被退件一次，211 字元的重交通過，SubagentStop 沒有再次退件。headless 情境下，與 2.1.346 相比沒有其他 payload 鍵增減。
+- Claude Code：自 2.1.354 起，多數方案的 `opus` 與 `sonnet` 解析為 Opus 5.6 與 Sonnet 5.6：實跑中主核為 `claude-opus-5-6`、worker 為 `claude-sonnet-5-6`、scout 與 Explore 查找為 `claude-haiku-5-5`，`pin_verified` 皆成立。2.1.354 還原了 SubagentStop 對 structured output 的存取，以 `SubagentHandback` 交出的報告不受影響，仍在 `last_assistant_message`。本外掛先在 PreToolUse 檢查 handback，並與 SubagentStop 共用每個子代理一次的重寫機會：實測 1,150 字元的報告被退件一次，262 字元的重交通過。與 2.1.353 相比，沒有 payload 鍵被移除。
 - Codex CLI：payload 形狀與 0.177.4 相同。以 gpt-6.3-astra 為主核時，explorer 實際跑 `gpt-6-luna`、worker 跑 `gpt-6.1-terra`，兩者 `pin_verified` 皆成立、報告合格，所有 hook 都是 Completed。Codex 0.178 在未設定模型時，新對話預設 GPT-6.3 Astra，2.10 也把它改成本外掛的預設主核。隱藏的 `gpt-reserve`（需另行註冊）不判為尖端主核。0.178 未單獨測試。
 - agy：payload 形狀與 1.5.30 相同，原生 hooks.json（含 PreInvocation）照常載入。Gemini Helium 的 id 為 `gemini-helium-{low,medium,high,xhigh}`（沒有「4」），`invoke_subagent` 的 `Model` 列舉值是 `Gemini Helium (Medium)` 這類顯示名稱。代理定義檔的 `model` 會蓋過 `Model`，所以 Helium worker 改用產生的 `flash-worker-helium` 定義（不含 model 欄位），實跑為 `gemini-helium-medium`。這幾次實跑中 `flash` 實際是 `gemini-4-hydrogen-tiered-high`，`flash_lite` 是 `gemini-3.5-flash-lite`。1.6.1 也能載入 Agent Plugins 1.1.0 的可攜式 hook，本外掛維持原生格式。
 <!-- END GENERATED: compat -->
@@ -176,7 +177,7 @@ Mitosis Orchestrator 在三大平台都支援尖端推理模型擔任主核，�
 ```bash
 git clone https://github.com/ivanusto/mitosis-orchestrator.git ~/mitosis-orchestrator
 agy plugin install ~/mitosis-orchestrator
-agy plugin list            # mitosis-orchestrator (enabled, 2.10.1)
+agy plugin list            # mitosis-orchestrator (enabled, 2.10.2)
 ```
 
 也可以直接 clone 到全域外掛目錄，`agy` 會自動載入該目錄下的每個外掛：

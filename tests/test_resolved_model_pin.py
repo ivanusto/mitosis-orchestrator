@@ -27,6 +27,11 @@ class RecordTest(unittest.TestCase):
         self.assertIsNone(pv.record_resolved_model_verdict(rec, "haiku", ""))
         self.assertNotIn("pin_verified", rec)
 
+    def test_5_6_worker(self):
+        for resolved, want in (("claude-sonnet-5-6", True), ("claude-opus-5-6", False)):
+            rec = {}
+            self.assertIs(pv.record_resolved_model_verdict(rec, "sonnet", resolved), want)
+
     def test_transcript_overrides(self):
         rec = {}
         pv.record_resolved_model_verdict(rec, "haiku", "claude-haiku-5-5")
