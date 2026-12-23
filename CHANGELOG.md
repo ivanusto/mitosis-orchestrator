@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 2.10.3 - 2026-12-23
+
+Verified on Codex 0.180.0, Claude Code 2.1.357 and agy 1.6.3, and a fast mode price fix in the fleet cost view.
+
+**After updating.** On Claude Code, start a new session. On Codex, run `codex plugin add mitosis-orchestrator@mitosis-orchestrator` and accept the hook review. On agy, start a new session.
 
 ### Fixed
 - `mitosis-cost-report.py --fleet` priced fast mode requests at the standard rate. They now cost 2x on every token category, as in the per-session report, and the fleet view prints the same `fast mode:` line (`fast` in `--json`).
@@ -9,6 +13,12 @@
 - Worker effort with Sonnet 5.6, `low` against `medium`: 18 of 18 runs passed in both arms, and low cost 97% of medium in total. Inconclusive under the sealed rule, so the worker stays at `medium` (`evals/worker-effort/RESULTS.md`).
 - Worker report limit, 2,400 against 3,200 characters: 33% against 17% of first reports sent back, 11.58 against 11.75 of 12 facts covered. The sealed rule keeps 2,400 (`evals/report-limit/RESULTS.md`).
 - No default, hook, route or prompt changed.
+
+### Compatibility
+- Codex 0.180.0: hook trust hashing and payload shapes are unchanged, and `mitosis-doctor.py` now checks trust hashes on 0.180. The new default automatic approval reviewer runs as an internal agent that triggers none of the plugin's hooks.
+- Claude Code 2.1.357: pins and the handback report check work as on 2.1.354.
+- agy 1.6.3: parallel tool calls in one turn (new in 1.6.2) keep the failure count correct. Pins and reports verified with a Hydrogen (High) primary.
+- Fixtures added for all three. `agy models` still lists Claude 5.5 only, so no model name changed.
 
 ## 2.10.2 - 2026-12-22
 

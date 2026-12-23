@@ -163,13 +163,13 @@ Mitosis Orchestrator 在三大平台都支援尖端推理模型擔任主核，�
 
 | 平台 | 已驗證版本 | 驗證日期 | 方式 |
 | --- | --- | --- | --- |
-| Claude Code | 2.1.354 | 2026-12-22 | 以 opus（Opus 5.6）為主核，在 auto mode 下做 headless 實跑：用發行版程式碼跑內建 Explore、flash-lite-scout 與 flash-worker，另用把 worker 報告上限降到 300 字元的副本跑一次 flash-worker，測試 handback 退件重交 |
-| Codex CLI | 0.179.0 | 2026-12-19 | 隔離的 CODEX_HOME 安裝分支版外掛，並在 TUI 中信任 hook：以 gpt-6.3-astra（medium）為主核，透過 `codex exec` 派出 explorer 與 worker，另以 hook 信任雜湊 oracle 對 0.179.0 的 app-server 比對 |
-| agy | 1.6.1 | 2026-12-19 | 在隔離的 HOME 中，以 gemini-helium-high 為主核並設定 AGY_MITOSIS_WORKER_MODEL=gemini-helium-medium，做 headless /orchestrate 實跑：一次失敗的指令、一個偵察子代理、一個執行子代理，另做 flash-worker 定義檔有無 model 欄位的對照 |
+| Claude Code | 2.1.357 | 2026-12-23 | 以 opus（Opus 5.6）為主核，在 auto mode 下做 headless 實跑：用發行版程式碼跑內建 Explore、flash-lite-scout 與 flash-worker，另用把 worker 報告上限降到 300 字元的副本跑一次 flash-worker，測試 handback 退件重交 |
+| Codex CLI | 0.180.0 | 2026-12-23 | 隔離的 CODEX_HOME 安裝分支版外掛，並在 TUI 中信任 hook：以 gpt-6.3-astra（medium）為主核，透過 `codex exec -s workspace-write` 派出 explorer 與 worker，另跑一次需要核准的指令，並以 hook 信任雜湊 oracle 對 0.180.0 的 app-server 比對 |
+| agy | 1.6.3 | 2026-12-23 | 在隔離的 HOME 中，以 gemini-4-hydrogen-high 為主核做 headless /orchestrate 實跑：一次失敗的指令、同一回合並行呼叫四個指令、一個偵察子代理、一個執行子代理 |
 
-- Claude Code：自 2.1.354 起，多數方案的 `opus` 與 `sonnet` 解析為 Opus 5.6 與 Sonnet 5.6：實跑中主核為 `claude-opus-5-6`、worker 為 `claude-sonnet-5-6`、scout 與 Explore 查找為 `claude-haiku-5-5`，`pin_verified` 皆成立。2.1.354 還原了 SubagentStop 對 structured output 的存取，以 `SubagentHandback` 交出的報告不受影響，仍在 `last_assistant_message`。本外掛先在 PreToolUse 檢查 handback，並與 SubagentStop 共用每個子代理一次的重寫機會：實測 1,150 字元的報告被退件一次，262 字元的重交通過。與 2.1.353 相比，沒有 payload 鍵被移除。
-- Codex CLI：payload 形狀與 0.177.4 相同。以 gpt-6.3-astra 為主核時，explorer 實際跑 `gpt-6-luna`、worker 跑 `gpt-6.1-terra`，兩者 `pin_verified` 皆成立、報告合格，所有 hook 都是 Completed。Codex 0.178 在未設定模型時，新對話預設 GPT-6.3 Astra，2.10 也把它改成本外掛的預設主核。隱藏的 `gpt-reserve`（需另行註冊）不判為尖端主核。0.178 未單獨測試。
-- agy：payload 形狀與 1.5.30 相同，原生 hooks.json（含 PreInvocation）照常載入。Gemini Helium 的 id 為 `gemini-helium-{low,medium,high,xhigh}`（沒有「4」），`invoke_subagent` 的 `Model` 列舉值是 `Gemini Helium (Medium)` 這類顯示名稱。代理定義檔的 `model` 會蓋過 `Model`，所以 Helium worker 改用產生的 `flash-worker-helium` 定義（不含 model 欄位），實跑為 `gemini-helium-medium`。這幾次實跑中 `flash` 實際是 `gemini-4-hydrogen-tiered-high`，`flash_lite` 是 `gemini-3.5-flash-lite`。1.6.1 也能載入 Agent Plugins 1.1.0 的可攜式 hook，本外掛維持原生格式。
+- Claude Code：自 2.1.354 起，多數方案的 `opus` 與 `sonnet` 解析為 Opus 5.6 與 Sonnet 5.6：實跑中主核為 `claude-opus-5-6`、worker 為 `claude-sonnet-5-6`、scout 與 Explore 查找為 `claude-haiku-5-5`，`pin_verified` 皆成立。以 `SubagentHandback` 交出的報告先在 PreToolUse 檢查，並與 SubagentStop 共用每個子代理一次的重寫機會：995 字元的報告被退件一次，297 字元的重交通過。與 2.1.354 相比，必要的 payload 鍵沒有變動。
+- Codex CLI：payload 形狀與 hook 信任雜湊算法都與 0.179.0 相同。explorer 實際跑 `gpt-6-luna`、worker 跑 `gpt-6.1-terra`，兩者 `pin_verified` 皆成立、報告合格，所有 hook 都是 Completed。0.180 在符合條件的 `workspace-write` 工作階段，預設把核准交給自動審核。審核者是內部的 `codex-auto-review` 代理：它沒有觸發本外掛的任何 hook，不計入子代理，也不會被釘定。隱藏的 `gpt-reserve`（需另行註冊）不判為尖端主核。
+- agy：scout 實際跑 `gemini-3.5-flash-lite`、worker 跑 `gemini-4-hydrogen-tiered-high`，兩份報告都合格，原生 hooks.json（含 PreInvocation）照常載入。自 1.6.2 起，agy 會同時執行同一回合中可並行的工具呼叫：四個並行指令的 hook 交錯到達，斷路器仍正確計入兩次失敗。以 `agy plugin install` 安裝後直接啟用，互動式 `/plugin` 面板則會先列出 hook 供審核（1.6.2）。Gemini Helium 是在 1.6.1 驗證，這次沒有重跑：id 為 `gemini-helium-{low,medium,high,xhigh}`（沒有「4」），代理定義檔的 `model` 會蓋過 `Model`，所以 Helium worker 改用產生的 `flash-worker-helium` 定義（不含 model 欄位）。
 <!-- END GENERATED: compat -->
 
 ### 平台一：Google Antigravity (`agy` 1.4 以上)
@@ -177,7 +177,7 @@ Mitosis Orchestrator 在三大平台都支援尖端推理模型擔任主核，�
 ```bash
 git clone https://github.com/ivanusto/mitosis-orchestrator.git ~/mitosis-orchestrator
 agy plugin install ~/mitosis-orchestrator
-agy plugin list            # mitosis-orchestrator (enabled, 2.10.2)
+agy plugin list            # mitosis-orchestrator (enabled, 2.10.3)
 ```
 
 也可以直接 clone 到全域外掛目錄，`agy` 會自動載入該目錄下的每個外掛：
