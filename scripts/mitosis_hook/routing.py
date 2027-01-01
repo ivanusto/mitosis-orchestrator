@@ -2,9 +2,9 @@
 
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
-from .common import ALLOWED_SUBAGENT_MODELS, Decision, SCOUT_TYPE, WORKER_TYPE, _get, _get_env
+from .common import ALLOWED_SUBAGENT_MODELS, Decision, SCOUT_TYPE, WORKER_TYPE, _get, _get_env, lazy_re
 from .guards import SCOUT_GIT_SUBCOMMANDS, scout_command_is_read_only
 from .report import strip_report_format
 from .state import _RECENT_DECISIONS
@@ -12,7 +12,7 @@ from .state import _RECENT_DECISIONS
 
 # Prompts that ask the subagent to change the workspace. These NEVER run on
 # flash_lite, whatever the Workspace mode or the requested Model.
-MUTATION_RE = re.compile(
+MUTATION_RE = lazy_re(
     r"\b("
     r"implement|refactor|rewrite|edit|modify|patch|fix(?:es|ing)?|"
     r"write (?:a |the |new )?(?:file|test|tests|code|module|function|class)|"
@@ -34,7 +34,7 @@ IMPERATIVE_VERBS = (
 
 
 # Soft requests: "X should return None instead of raising", "could you make X use Y".
-SOFT_REQUEST_RE = re.compile(
+SOFT_REQUEST_RE = lazy_re(
     r"\bshould (?:now )?(?:return|raise|accept|use|handle|default to)\b[^.\n]{0,80}\binstead\b|"
     r"\b(?:could|can|would) you (?:please )?make\b|"
     r"\bcan we (?:please )?make\b|\bmake it so\b|\bi wish\b|"
@@ -54,7 +54,7 @@ SOFT_REQUEST_RE = re.compile(
 )
 
 
-IMPERATIVE_MUTATION_RE = re.compile(
+IMPERATIVE_MUTATION_RE = lazy_re(
     r"(?:(?:^|[.;:!?\n])\s*(?:[-*]\s+|\d+[.)]\s+)?|\b(?:please|then|and|also|must|should|but|do)\s+)"
     r"(?:" + IMPERATIVE_VERBS + r")\b(?![./]\w)",  # release.yml, format/ and tag.py name files, not verbs
     re.IGNORECASE,
@@ -62,13 +62,13 @@ IMPERATIVE_MUTATION_RE = re.compile(
 
 
 # Text ending at the start of a clause: an imperative may follow.
-CLAUSE_START_RE = re.compile(
+CLAUSE_START_RE = lazy_re(
     r"(?:^|[.;:!?\n。；：！？，,])\s*(?:[-*]\s+|\d+[.)]\s+)?(?:(?:please|then|also|and|請|请|然後|然后|再)\s*)?$",
     re.IGNORECASE,
 )
 
 
-GIT_MUTATION_RE = re.compile(
+GIT_MUTATION_RE = lazy_re(
     r"\bgit\s+(?:commit|push|add|rm|mv|reset|merge|rebase|cherry-pick|stash|tag|checkout\s+-b|switch\s+-c)\b",
     re.IGNORECASE,
 )
@@ -80,7 +80,7 @@ _CHECKER_ALT = (r"(?:eslint|ruff|flake8|pylint|mypy|pyright|tsc|prettier|black|g
 
 
 # Running tests, builds or benchmarks needs a worker shell, even on a scout-typed call.
-EXECUTION_RE = re.compile(
+EXECUTION_RE = lazy_re(
     r"\b(?:run|rerun|re-run|execute)\s+(?:[\w./:-]+\s+){0,3}?"
     r"(?:tests?|test suite|pytest|unittest|jest|vitest|builds?|benchmarks?|make|npm test|cargo test|go test)\b|"
     r"(?<![會会能可要用])(?:執行|执行|跑|運行|运行|重跑)[^。？?！!，,]{0,8}?(?:測試|测试|建置|編譯|编译|基準|基准)|"
@@ -105,7 +105,7 @@ EXECUTION_RE = re.compile(
 # "the command to run the test suite", "how do I run the linter", "跑測試的指令是什麼".
 _RUN_CONJ = r"(?:and|then|but|or|so|if|with|against|on|in|using|via|after|before|until|once|when|while)"
 _RUN_OBJ_EN = r"(?:(?!" + _RUN_CONJ + r"\b)(?:\.{1,2}/)?[\w/:-]+(?:\.[\w/:-]+)*[ \t]*){1,5}"
-_RUN_OBJECT_EN_RE = re.compile(
+_RUN_OBJECT_EN_RE = lazy_re(
     r"(?:\b(?:commands?|cmds?|scripts?|targets?|steps?|instructions?|ways?|recipes?|procedure)\b"
     r"(?:(?!\b(?:and|then)\b)[^.?!;\n,]){0,30}?\b(?:to|for)\s+"
     r"|\bhow\s+(?:to|(?:do|does|should|can|could|would)\s+(?:i|we|you|one|someone|people)(?:\s+\w+ly)?)\s+)"
@@ -113,7 +113,7 @@ _RUN_OBJECT_EN_RE = re.compile(
     re.IGNORECASE,
 )
 _CJK_RUN_VERB = r"(?:執行|执行|跑|運行|运行|重跑)"
-_RUN_OBJECT_CJK_RE = re.compile(
+_RUN_OBJECT_CJK_RE = lazy_re(
     r"(?:怎麼|怎么|如何|要用什麼|要用什么)\s*(?:去|來|来)?\s*" + _CJK_RUN_VERB + r"[^。？?！!，,；;然並并再\n]{0,12}|"
     + _CJK_RUN_VERB + r"[^。？?！!，,；;然並并再\n]{0,12}?"
     r"(?=的\s*(?:指令|命令|方式|方法|步驟|步骤|腳本|脚本)|要用(?:哪個|什麼|哪个|什么))"
@@ -121,7 +121,7 @@ _RUN_OBJECT_CJK_RE = re.compile(
 
 
 # Permission is not a request: "you may run `python3 -m py_compile`", "feel free to run", 可以執行, 允許跑.
-_RUN_PERMISSION_RE = re.compile(
+_RUN_PERMISSION_RE = lazy_re(
     r"\b(?:you\s+(?:may|can|could|might)|feel\s+free\s+to|it'?s\s+(?:ok|okay|fine)(?:\s+for\s+you)?\s+to|"
     r"(?:you\s+(?:are|'re)\s+|is\s+|are\s+)?(?:allowed|permitted)\s+to)\s+(?:also\s+)?(?:re-?run|run|execute|exec)\b|"
     r"(?:可以|允許|允许|可)(?:再|也)?(?:重跑|跑|執行|执行|運行|运行)",
@@ -138,7 +138,7 @@ def _blank_run_objects(text: str) -> str:
 
 
 # CJK has no word boundaries, so these run without \b. Traditional and Simplified forms.
-CJK_MUTATION_RE = re.compile(
+CJK_MUTATION_RE = lazy_re(
     r"修改|改寫|改写|重構|重构|新增|刪除|删除|刪掉|删掉|移除|拿掉|去掉|實作|實現|实现|修正|修好|修復|修复|修掉|"
     r"改成|改為|改为|改名|換成|换成|寫入|写入|安裝|安装|提交|推送|更名|重新命名|替換|替换|取代|合併|合并|"
     r"更動|更改|改動|改动|升到|升級|升级|降到|設為|设为|建立|新建|創建|创建|補上|补上|"
@@ -151,10 +151,10 @@ CJK_MUTATION_RE = re.compile(
 
 # A Chinese verb used as a noun or adjective: 被修改的, 修正版, 安裝說明, 修復提交訊息.
 # "說明修改 X 前要..." asks to explain the change, not to make it.
-CJK_NOUN_BEFORE_RE = re.compile(r"(?:被|已|已經|已经|曾|曾經|曾经|說明|说明|解釋|解释|介紹|介绍|了解)\s*$")
+CJK_NOUN_BEFORE_RE = lazy_re(r"(?:被|已|已經|已经|曾|曾經|曾经|說明|说明|解釋|解释|介紹|介绍|了解)\s*$")
 
 
-CJK_MUTATION_NOUN_AFTER_RE = re.compile(
+CJK_MUTATION_NOUN_AFTER_RE = lazy_re(
     r"^(?:的|過|过|版|紀錄|记录|訊息|信息|說明|说明|對照|对照|表|清單|清单|指南|流程|步驟|步骤|方式|方法|提交訊息|提交信息|原因|理由|目的|動機|动机)"
 )
 
@@ -167,7 +167,7 @@ _CJK_TRANS_DIAO = r"(?:(?![" + _CJK_INTRANSITIVE + _CJK_NON_VERB + r"])[一-鿿]
 
 
 # Negations ahead of a Chinese verb: 不要修改, 請勿刪除, 不需要任何改動.
-CJK_NEGATED_MUTATION_RE = re.compile(
+CJK_NEGATED_MUTATION_RE = lazy_re(
     r"(?:不要|不得|不可|不能|不准|不需要?|不用|不是要你|並非要你|并非要你|無須|无须|毋須|別|别|勿|請勿|请勿|禁止|切勿|避免)\s*"
     r"(?:任何|去|再|重新|重|來|来)?\s*"
     r"(?:" + CJK_MUTATION_RE.pattern + r"|[修改]|" + _CJK_TRANS_DIAO + r")"
@@ -177,22 +177,22 @@ CJK_NEGATED_MUTATION_RE = re.compile(
 # A mutation verb inside a "whether" frame (要不要整個拿掉 old 目錄, 是否修改 X) or inside a why-question clause
 # (為什麼會把 scout 升級？) is the topic of the question, not a request. A "how" clause is not skipped:
 # 如何實作 X 可以是研究任務的一部分。
-_CJK_WHETHER_BEFORE_RE = re.compile(r"(?:要不要|是否|會不會|会不会|需不需要|該不該|该不该)[^把將将。？?！!，,；;\n]{0,4}$")
-_CJK_WHY_CLAUSE_RE = re.compile(r"(?:為什麼|为什么|為何|为何|怎麼會|怎么会)[^。？?！!，,；;\n]*$")
+_CJK_WHETHER_BEFORE_RE = lazy_re(r"(?:要不要|是否|會不會|会不会|需不需要|該不該|该不该)[^把將将。？?！!，,；;\n]{0,4}$")
+_CJK_WHY_CLAUSE_RE = lazy_re(r"(?:為什麼|为什么|為何|为何|怎麼會|怎么会)[^。？?！!，,；;\n]*$")
 
 
 # 在哪裡建立 / 哪個檔案 X / 什麼時候 X: a verb that closes a where/which/when question is the topic; with an
 # object after it ("在哪裡建立一個 X") it stays a request.
-_CJK_WHERE_CLAUSE_RE = re.compile(
+_CJK_WHERE_CLAUSE_RE = lazy_re(
     r"(?:在哪裡|在哪里|在哪|哪裡|哪里|哪個|哪个|哪些|什麼時候|什么时候|何時|何时|什麼時間|什么时间)[^。？?！!，,；;\n]*$")
-_CJK_QUESTION_TAIL_RE = re.compile(r"^(?:的|了|過|过|嗎|吗|呢|\s)*(?:[。？?！!，,；;\n]|$)")
+_CJK_QUESTION_TAIL_RE = lazy_re(r"^(?:的|了|過|过|嗎|吗|呢|\s)*(?:[。？?！!，,；;\n]|$)")
 
 
 # "什麼時候從 3 改成 5 的？", "誰改的？", "是在這次 commit 改的": a cleft question about who/when a change was made.
-_CJK_CLEFT_BEFORE_RE = re.compile(r"是|什麼時候|什么时候|誰|谁|何時|何时|哪")
-_CJK_CLEFT_AFTER_RE = re.compile(r"的\s*[嗎吗呢]?\s*$")
+_CJK_CLEFT_BEFORE_RE = lazy_re(r"是|什麼時候|什么时候|誰|谁|何時|何时|哪")
+_CJK_CLEFT_AFTER_RE = lazy_re(r"的\s*[嗎吗呢]?\s*$")
 # 看 ... 有沒有加 X: the verb inside a has-it/whether frame after a read verb is what is looked for.
-_CJK_READ_WHETHER_RE = re.compile(
+_CJK_READ_WHETHER_RE = lazy_re(
     r"(?:看|查|確認|确认|檢查|检查|找|問|问|瞧|驗證|验证)[^。？?！!，,；;\n]{0,40}?(?:有沒有|有没有|是否|有無|有无|會不會|会不会)[^把將将。？?！!，,；;\n]{0,8}$")
 
 
@@ -214,7 +214,7 @@ def _cjk_topic_frame(text: str, start: int, end: Optional[int] = None) -> bool:
 _MUTATION_ALT = MUTATION_RE.pattern[3:-3] + "|" + IMPERATIVE_VERBS
 
 
-NEGATED_MUTATION_RE = re.compile(
+NEGATED_MUTATION_RE = lazy_re(
     r"\b(?:do not|don't|dont|never|must not|mustn't|should not|shouldn't|without|not|no)\s+"
     r"(?:(?!\b(?:" + _MUTATION_ALT + r"|and|but|then|so|instead|just|also|until|unless|when|if|because|since|while|before|after|once|stop)\b)[\w/.-]+,?\s+){0,2}"
     r"(?:(?!\b(?:" + _MUTATION_ALT + r"|and|but|then|so|instead|just|also|until|unless|when|if|because|since|while|before|after|once|stop)\b)[\w/.-]+\s+){0,2}"
@@ -226,7 +226,7 @@ NEGATED_MUTATION_RE = re.compile(
 
 
 # 別跑測試, 不用執行 build: a restriction on running, not a request.
-_CJK_NEGATED_RUN_RE = re.compile(
+_CJK_NEGATED_RUN_RE = lazy_re(
     r"(?:不要|不用|不必|不需要?|別|别|勿|請勿|请勿|無須|无须|暫時不用|暂时不用|先不用|先不要)\s*(?:實際|实际|去|再)?"
     r"(?:執行|执行|跑|運行|运行|重跑)[^。？?！!，,；;]{0,8}?(?:測試|测试|建置|編譯|编译|基準|基准|build)")
 
@@ -249,39 +249,39 @@ _ADJ = (r"(?:later|earlier|previous|next|last|first|latest|recent|same|old|new|o
         r"actual|proposed|suggested|relevant|flaky|failing|broken|existing)")
 
 
-DETERMINER_BEFORE_RE = re.compile(
+DETERMINER_BEFORE_RE = lazy_re(
     r"\b(?:the|a|an|this|that|these|those|its|my|your|our|their|which|what)\s+(?:" + _ADJ + r"\s+)*$",
     re.IGNORECASE,
 )
 
 
 # In a question the determiner may sit up to two words back: "does the Android release build use".
-LOOSE_DETERMINER_BEFORE_RE = re.compile(
+LOOSE_DETERMINER_BEFORE_RE = lazy_re(
     r"\b(?:the|a|an|this|that|these|those|its|my|your|our|their|which|what)\s+(?:[\w-]+\s+){0,2}$", re.IGNORECASE
 )
 
 
 # Chinese determiners before an English noun: "那個 patch", "PR #812 的 fix", "哪些 migration".
-CJK_DETERMINER_BEFORE_RE = re.compile(r"(?:的|那個|那个|這個|这个|該|该|此|這些|这些|那些|哪個|哪个|哪些|哪幾個|哪几个)\s*$")
+CJK_DETERMINER_BEFORE_RE = lazy_re(r"(?:的|那個|那个|這個|这个|該|该|此|這些|这些|那些|哪個|哪个|哪些|哪幾個|哪几个)\s*$")
 
 
 # Questions: a leading question word in any clause, or a question mark.
-QUESTION_RE = re.compile(
+QUESTION_RE = lazy_re(
     r"[?？]|(?:^|[.;!\n])\s*(?:which|what|how many|how much|why|where|does|do|is|are|can|did)\b|"
-    r"哪些|哪個|哪个|什麼|什么|為什麼|为什么|多少|有沒有|有没有|是否|嗎|吗",
+    r"哪些|哪個|哪个|什[麼么](?!\s*(?:都|也))|為什麼|为什么|多少|有沒有|有没有|是否|嗎|吗",
     re.IGNORECASE,
 )
 
 
 # Running something is an execution signal: a noun-use skip must not hide it.
-EXECUTION_SIGNAL_RE = re.compile(
+EXECUTION_SIGNAL_RE = lazy_re(
     r"\b(?:run|rerun|re-run|running|execute|executing)\b|actually run|you'll need to run|跑|執行|执行|運行|运行",
     re.IGNORECASE,
 )
 
 
 # Nouns that make the preceding keyword a label: "bug report", "test file".
-LABEL_NOUN_AFTER_RE = re.compile(
+LABEL_NOUN_AFTER_RE = lazy_re(
     r"^\s+(?:reports?|templates?|guides?|notes?|versions?|numbers?|names?|files?|folders?|"
     r"director(?:y|ies)|docs?|ids?|labels?|logs?|loggers?|tickets?|issues?|config(?:uration)?s?|settings|"
     r"scripts?|modules?)\b|"
@@ -324,11 +324,11 @@ def _is_path_part(text: str, match: "re.Match[str]") -> bool:
 
 # In a read-only question these words name a topic, not a job.
 QUESTION_NOUNS = {"migration", "debug", "build", "test", "tests", "race condition"}
-CJK_QUESTION_NOUN_RE = re.compile(r"除錯|偵錯|调试|建置|構建|构建|競態|竞态")
+CJK_QUESTION_NOUN_RE = lazy_re(r"除錯|偵錯|调试|建置|構建|构建|競態|竞态")
 
 
 # Leading read-only verbs and question words, in either language.
-_RO_LEAD_RE = re.compile(
+_RO_LEAD_RE = lazy_re(
     r"(?:^|[.;!\n])\s*(?:please\s+)?(?:show me|show|list|find|explain|describe|summari[sz]e|walk me through|"
     r"tell me|print|read|look at|check (?:whether|if)|which|what|where|why|how)\b|"
     r"解釋|解释|說明|说明|為什麼|为什么|哪裡|哪里|哪個|哪个|是什麼|是什么|怎麼運作|怎么运作|嗎|吗|有沒有|有没有|是否|"
@@ -338,27 +338,27 @@ _RO_LEAD_RE = re.compile(
 
 
 # Imperative action aimed at the thing: a question with one of these is a task.
-_ACTION_EN_RE = re.compile(
+_ACTION_EN_RE = lazy_re(
     r"\b(?:run|rerun|re-run|execute|fix|create|write|add|apply|implement|rewrite|refactor|delete|remove|"
     r"rename|edit|modify|migrate|deploy|install|reproduce|repro|rebuild|recompile|make (?:it|them|that|this|the))\b",
     re.IGNORECASE,
 )
 # Also nouns ("the rollback", "a commit"): an action only when they open a clause or follow "you to", "and", "then".
-_ACTION_AMBIGUOUS_EN_RE = re.compile(
+_ACTION_AMBIGUOUS_EN_RE = lazy_re(
     r"(?:(?:^|[.;:!?,\n])\s*|\b(?:please|then|and|also|to|you|just|can|could|would|will)\s+)"
     r"(?:roll ?back|patch|update|commit|push|change|trigger|benchmark|profile|measure|start|launch|revert|merge|tag)\b",
     re.IGNORECASE,
 )
-_ACTION_CJK_RE = re.compile(
+_ACTION_CJK_RE = lazy_re(
     r"(?<![會会能可要用次前曾已被有])(?:跑|執行|执行|修|建立|新增|寫|写|加|刪|删|改|回滾|回滚|回退|套用|部署|重構|重构)(?![了過过的])"
 )
-_NEGATED_ACTION_CJK_RE = re.compile(
+_NEGATED_ACTION_CJK_RE = lazy_re(
     r"(?:不要|不用|別|别|勿|請勿|请勿|不需要?)[^。，,！!？?]{0,6}?(?:跑|執行|执行|修|改|寫|写|加|刪|删|建立|新增)"
 )
 
 
 # A test runner named in a question that asks about its state (needs a run) rather than its configuration.
-_RUNNER_STATE_RE = re.compile(
+_RUNNER_STATE_RE = lazy_re(
     r"\b(?:pass(?:es|ed|ing)?|fail(?:s|ed|ing)?|green|red|broken|succeed(?:s|ed)?|work(?:s|ing)?|"
     r"flak(?:y|es)|hang(?:s|ing)?|times? out|timed out|crash(?:es|ed)?|how (?:long|many (?:tests|cases)|fast)|"
     r"coverage|result|results|output)\b|通過|通过|失敗|失败|變紅|变红|轉綠|转绿|壞掉|多久|結果|结果|輸出|输出|覆蓋率|覆盖率",
@@ -366,49 +366,49 @@ _RUNNER_STATE_RE = re.compile(
 )
 
 
-_RUNNER_VERDICT_RE = re.compile(
+_RUNNER_VERDICT_RE = lazy_re(
     r"\b(?:pass(?:es|ing)?|fail(?:s|ing)?|green|red|broken|succeed(?:s)?|flak(?:y|es))\b|通過|通过|失敗|失败|變紅|变红|轉綠|转绿",
     re.IGNORECASE)
 
 
-_RUN_TOOL_RE = re.compile(
+_RUN_TOOL_RE = lazy_re(
     r"\b(?:pytest|unittest|jest|vitest|mypy|ruff|pylint|flake8|eslint|tsc|pyright|black|clippy|tests?|test suite|build|"
     r"lint(?:er)?|type[- ]?check(?:er)?|compiler?|ci|make|cargo test|go test|npm test)\b|測試|测试|建置|編譯|编译|型別檢查|类型检查",
     re.IGNORECASE)
-_RUN_NOW_RE = re.compile(
+_RUN_NOW_RE = lazy_re(
     r"\b(?:right now|at the moment|currently|as of now|at present)\b|現在|现在|目前|此刻|當前|当前|眼下",
     re.IGNORECASE)
-_RUN_RESULT_RE = re.compile(
+_RUN_RESULT_RE = lazy_re(
     r"\b(?:report(?:s|ed)?|complain(?:s|ed)?|say|says|show(?:s)?|print(?:s)?|output|emit(?:s)?|flag(?:s)?|warn(?:s)?|fail(?:s|ing)?|"
     r"errors?|results?|status|how many|pass(?:es|ing)?|green|red)\b|結果|结果|報告|报告|輸出|输出|報錯|报错|失敗|失败|通過|通过|錯誤數|警告",
     re.IGNORECASE)
 
 
-_RUN_HISTORY_RE = re.compile(
+_RUN_HISTORY_RE = lazy_re(
     r"\b(?:last|previous|prior|earlier|yesterday|logs?|history|artifacts?|according to|did|was|were|had)\b|ci-logs|\.(?:log|txt)\b|"
     r"#\d+|\brun\s+\d+|上次|上一次|昨天|日誌|日志|紀錄|记录|歷史|历史",
     re.IGNORECASE)
-_RUN_CHECKER_RE = re.compile(
+_RUN_CHECKER_RE = lazy_re(
     r"\b(?:pytest|unittest|jest|vitest|mypy|ruff|pylint|flake8|eslint|tsc|pyright|black|clippy|tests?|test suite|build|"
     r"lint(?:er)?|type[- ]?check(?:er)?|compiler?|cargo test|go test|npm test|tox|make|image|suite|workflow|pipeline|"
     r"project|package|install(?:ation)?)\b|測試|测试|建置|編譯|编译|型別檢查|类型检查|映像",
     re.IGNORECASE)
 # A tool's state asked as a yes/no question: Is/Does/Will + state word. Plain "build/run" verbs are left out here
 # because "Does the build config ..." names the build as a topic.
-_RUN_VERDICT_RE = re.compile(
+_RUN_VERDICT_RE = lazy_re(
     r"\b(?:pass(?:es|ed|ing)?|fail(?:s|ed|ing)?|complain(?:s)?|green|red|clean|happy|ok|okay|broken|healthy|"
     r"succeed(?:s)?|compil(?:es|ing)|builds|installs|works)\b|"
     r"有沒有過|有没有过|過了沒|过了没|會不會報錯|会不会报错|有沒有報錯|有没有报错|過不過|过不过|有沒有通過|有没有通过|是否通過|是否通过|會不會失敗|会不会失败",
     re.IGNORECASE)
 # "check whether the image builds": a request to find out the state, any state verb.
-_RUN_WHETHER_RE = re.compile(
+_RUN_WHETHER_RE = lazy_re(
     r"\b(?:check|see|verify|confirm|find out|make sure|ensure|tell me|let me know|test)\s+(?:that\s+|whether\s+|if\s+)", re.IGNORECASE)
-_RUN_WHETHER_VERB_RE = re.compile(
+_RUN_WHETHER_VERB_RE = lazy_re(
     r"\b(?:builds?|compiles?|installs?|works?|runs?|passes|pass|fails?|starts?|boots?|lints?|type-?checks?)\b", re.IGNORECASE)
-_RUN_CJK_STATE_RE = re.compile(
+_RUN_CJK_STATE_RE = lazy_re(
     r"(?:看一下|看看|確認|确认|檢查|检查|驗證|验证|看)[^，。？?！!]{0,25}?(?:會不會|会不会|能不能|可不可以|有沒有|有没有|是否)\s*"
     r"(?:過|过|通過|通过|編|编|編譯|编译|壞|坏|報錯|报错|成功|失敗|失败|跑得過|跑得过)")
-_RUN_YESNO_RE = re.compile(r"(?:^|[.?!;\n])\s*(?:and\s+)?(?:does|do|is|are|will|would|can|has|have)\b", re.IGNORECASE)
+_RUN_YESNO_RE = lazy_re(r"(?:^|[.?!;\n])\s*(?:and\s+)?(?:does|do|is|are|will|would|can|has|have)\b", re.IGNORECASE)
 
 
 def _needs_current_run(text: str) -> Optional[str]:
@@ -483,10 +483,10 @@ def _is_readonly_question(text: str) -> bool:
 
 
 # Disposal construction: 把/將 + object + verb with a resultative complement (把 X 關掉, 搬到 Y, 弄乾淨, 調回, 清空).
-_CJK_BA_RE = re.compile(r"[把將将]")
-_CJK_COMPLEMENT_RE = re.compile(r"乾淨|干净|起來|起来|[掉好成到進进回上下開开空齊齐]")
+_CJK_BA_RE = lazy_re(r"[把將将]")
+_CJK_COMPLEMENT_RE = lazy_re(r"乾淨|干净|起來|起来|[掉好成到進进回上下開开空齊齐]")
 _CJK_CLAUSE_BREAK = "。？?！!，,；;\n"
-_CJK_NEG_PREFIX_RE = re.compile(
+_CJK_NEG_PREFIX_RE = lazy_re(
     r"(?:不要|不得|不可|不能|不准|不需要?|不用|不必|無須|无须|毋須|無需|无需|別|别|勿|請勿|请勿|禁止|切勿|避免|不是要你|並非要你|并非要你)"
 )
 # Looking verbs never dispose of anything; 列/印/貼 only read when they report back (列出來, 貼上來, ... 給我).
@@ -496,44 +496,62 @@ _CJK_REPORT_VERBS = "列印貼贴"
 _CJK_NOT_VERB_BEFORE = (_CJK_NON_VERB + "之以最更很太都也還还就才又再底裡里中內内外前後后邊边面在於于從从向往朝對对跟和與与或及並并用為为讓让給给直至等來来去組组構构形達达造促")
 _CJK_VIEW_VERBS = "當当視视算認认"
 _CJK_SUMMARY_VERB_PAIRS = ("整理", "彙整", "汇整", "歸納", "归纳", "總結", "总结", "統計", "统计", "比較", "比较", "輸出", "输出", "顯示", "显示")
-_CJK_PASSIVE_BEFORE_RE = re.compile(r"被[^。？?！!，,；;\n的]{0,12}$")
-_CJK_CLAUSE_LEAD_RE = re.compile(
+_CJK_PASSIVE_BEFORE_RE = lazy_re(r"被[^。？?！!，,；;\n的]{0,12}$")
+_CJK_CLAUSE_LEAD_RE = lazy_re(
     r"^(?:(?:請|请|幫我|帮我|幫忙|帮忙|麻煩你?|麻烦你?|先|再|然後|然后|並|并|順便|顺便|你|可以|能不能)\s*)*$")
-_CJK_READ_ANY_RE = re.compile(
+_CJK_READ_ANY_RE = lazy_re(
     r"看|讀|读|找|列|查|印|貼|贴|告訴|告诉|回報|回报|給我|给我|說明|说明|顯示|显示|比對|比对|確認|确认|檢查|检查|統計|统计|"
     r"整理|翻|解釋|解释|總結|总结|比較|比较")
-_CJK_NOUN_PHRASE_END_RE = re.compile(
+_CJK_NOUN_PHRASE_END_RE = lazy_re(
     r"(?:在哪|在哪裡|在哪里|的那段|的地方|是哪|是哪個|是哪个|是什麼|是什么|的位置|的內容|的内容|的名字|的檔名|的路徑|的路径|[了過过])\s*$")
-_CJK_REPORT_BACK_RE = re.compile(r"(?:給我|给我)\s*$")
+_CJK_REPORT_BACK_RE = lazy_re(r"(?:給我|给我)\s*$")
 
 
 # "改大一點", "調成..." style degree edits; 讓 X 打開/關閉; a clause that opens with a setting toggle (停用 X).
-_CJK_DEGREE_EDIT_RE = re.compile(r"改[大小長短多少高低快慢寬窄嚴鬆久早晚]\s*(?:一點|一些|點|些)")
-_CJK_LET_TOGGLE_RE = re.compile(
+_CJK_DEGREE_EDIT_RE = lazy_re(r"改[大小長短多少高低快慢寬窄嚴鬆久早晚]\s*(?:一點|一些|點|些)")
+_CJK_LET_TOGGLE_RE = lazy_re(
     r"[讓让使][^。？?！!，,；;\n]{1,20}?(?:打開|打开|開啟|开启|關閉|关闭|啟用|启用|停用|禁用|變成|变成)")
-_CJK_TOGGLE_OPEN_RE = re.compile(
+# Work on a system that changes no file of the repo: 重新部署, 部署到 staging, 實際重現給我看.
+_CJK_OPERATE_RE = lazy_re(
+    r"(?:重新部署|部署(?:到|至|一遍|一次|一下)|(?:實際|实际|動手|动手|親自|亲自)\s*(?:重現|重现|復現|复现)|"
+    r"[讓让使][^。？?！!，,；;\n]{1,20}?(?:轉綠|转绿|變綠|变绿|恢復正常|恢复正常))"
+    r"(?!\s*(?:的|了|過|过|時|时|後|后|之後|之后|流程|步驟|步骤|腳本|脚本|紀錄|记录))")
+_CJK_TOGGLE_OPEN_RE = lazy_re(
     r"(?:^|[。！；\n，,])\s*(?:(?:先|再|然後|然后|並|并|順便|顺便)\s*)*(?:關閉|关闭|啟用|启用|停用|禁用)(?!的|狀態|状态|後|后|時|时)")
 
 
 # 替/給/幫/為 + object + a verb that is not a read verb opens an action clause: 替 api/users.py 補型別註記,
 # 給 cli.py 包一層 try/except, 幫 Dockerfile 瘦身. The clause is short and the read verbs rule it out.
-_CJK_FRAME_ACTION_RE = re.compile(
+_CJK_FRAME_ACTION_RE = lazy_re(
     r"(?:^|[。！；\n，,]|\s)(?:(?:請|请|先|再|然後|然后|直接|並|并)\s*)*([替給给幫帮為为])(?![我你他她它們们什麼么何了助忙自出予止主準准])"
     r"\s*([^。？?！!，,；;\n]{3,40})(?=[。？?！!，,；;\n]|$)")
 # Nouns and descriptions after the frame: 給 X 的說明, 為 X 提供的.
-_CJK_FRAME_TOPIC_RE = re.compile(r"[的之]\s*$|^[^\u4e00-\u9fff]*$|^\S+\s*[的是有在]")
-CJK_NEGATED_FRAME_RE = re.compile(r"(?:不要|不用|不必|不需要?|別|别|勿|請勿|请勿|無須|无须)\s*$")
+_CJK_FRAME_TOPIC_RE = lazy_re(r"[的之]\s*$|^[^\u4e00-\u9fff]*$|^\S+\s*[的是有在]")
+CJK_NEGATED_FRAME_RE = lazy_re(r"(?:不要|不用|不必|不需要?|別|别|勿|請勿|请勿|無須|无须)\s*$")
 
 
 # 移到 utils/text.py, 改成 30, 存進 `cache`: verb + 到/成/進/回 + a code token, without 把, is an action.
 _CJK_CODE_TOKEN = (r"(?:`[^`\n]+`|\d+(?![\d]*[個个次種种位條条檔档份])|[A-Za-z_~.][\w.~-]*[/_.][\w./-]*|[A-Z][A-Z0-9_]{2,}|"
                    r"[A-Za-z_]\w*\(\))")
-_CJK_RESULT_MOVE_RE = re.compile(
+_CJK_RESULT_MOVE_RE = lazy_re(
     r"([移搬挪拆存寫写丟丢放貼贴塞推拉改換换轉转調调切分降升])\s*(到|成|進|进|回|為|为)\s*(" + _CJK_CODE_TOKEN + r")")
 
 
 # "pyproject.toml 版本改 2.3": 改/換 straight in front of a value or code token.
-_CJK_BARE_SET_RE = re.compile(r"(?<![被已曾會会能可有])[改換换]\s*(?:成|為|为|到)?\s*(?:\d[\w.]*|`[^`\n]+`|[A-Za-z_][\w.-]*[_./][\w./-]*)")
+_CJK_BARE_SET_RE = lazy_re(r"(?<![被已曾會会能可有])[改換换]\s*(?:成|為|为|到)?\s*(?:\d[\w.]*|`[^`\n]+`|[A-Za-z_][\w.-]*[_./][\w./-]*)")
+
+
+def _find_cjk_operations(text: str) -> List[Tuple[int, str]]:
+    """_CJK_OPERATE_RE outside a question, a negation and a description ("哪個腳本負責重新部署", "不必實際重現")."""
+    found: List[Tuple[int, str]] = []
+    for m in _CJK_OPERATE_RE.finditer(text):
+        before = re.split(r"[。？?！!，,；;\n]", text[:m.start()])[-1]
+        after = re.split(r"[。？?！!，,；;\n]", text[m.end():])[0]
+        if (_QUESTION_CJK_RE.search(before + after) or (_CJK_READ_ANY_RE.match(before.strip()) and not re.search(r"[後后並并再]", before)) or CJK_NEGATED_FRAME_RE.search(before)
+                or _CJK_PASSIVE_BEFORE_RE.search(before) or re.search(r"上次|之前|已經|已经|曾", before) or re.search(r"的\s*(?:步驟|步骤|流程|腳本|脚本|紀錄|记录|設定|设定)", after)):
+            continue
+        found.append((m.start(), m.group(0)))
+    return found
 
 
 def _find_cjk_disposals(text: str) -> List[Tuple[int, str]]:
@@ -604,13 +622,13 @@ def _find_cjk_disposals(text: str) -> List[Tuple[int, str]]:
 # "the cache layer refactor", "our auth migration": a mutation word that closes a determiner noun phrase names a
 # topic. "do/perform/start the X refactor" and "work on the X migration" still ask for the work.
 _NP_HEAD_WORDS = {"refactor", "rewrite", "patch", "fix", "fixes", "rename", "edit", "migration", "replace"}
-_NP_DET_BEFORE_RE = re.compile(
+_NP_DET_BEFORE_RE = lazy_re(
     r"\b(?:the|a|an|this|that|these|those|its|my|your|our|their)\s+(?:[\w-]+\s+){1,3}$", re.IGNORECASE)
-_NP_REQUEST_VERB_BEFORE_RE = re.compile(
+_NP_REQUEST_VERB_BEFORE_RE = lazy_re(
     r"\b(?:do|perform|carry out|complete|finish|start|begin|make|handle|run|execute|implement|land|ship|apply|"
     r"work on|go ahead with|tackle|kick off|get|take care of|please|then|and)\s+(?:(?:the|a|an|this|that|our|my|your)\s+)?$",
     re.IGNORECASE)
-_NP_AFTER_RE = re.compile(
+_NP_AFTER_RE = lazy_re(
     r"^\s*(?:[.,;:!?)]|$|\b(?:and|or|but|to|before|for|of|in|on|at|that|which|is|was|will|needs?|has|have|should|"
     r"from|by|so|because|since|with|first|next|later)\b)", re.IGNORECASE)
 
@@ -628,15 +646,15 @@ def _is_np_head(text: str, match: "re.Match[str]") -> bool:
 
 # "Which call site should we migrate first?", "what should we rename it to", "where would you add": asking for a
 # choice or an opinion. A yes/no "can you X?" is a request and stays one.
-_WH_OPINION_BEFORE_RE = re.compile(
+_WH_OPINION_BEFORE_RE = lazy_re(
     r"\b(?:which|what|where|how|when)\b[^.?!;\n]{0,60}?\b(?:should|would|could|shall|might|ought to)\s+"
     r"(?:we|i|you|they|one|it|someone)\s+(?:(?:also|first|even|really|best|then)\s+)?$",
     re.IGNORECASE,
 )
 
 
-_CJK_WH_AFTER_RE = re.compile(r"哪|誰|谁|幾|几|多少|什麼|什么|是不是|有沒有|有没有|進度|进度|進展|进展")
-_CJK_REQUEST_LEAD_RE = re.compile(r"(?:請|请|幫|帮|麻煩|麻烦|可以|能不能|能否|想要|要)[^。？?！!，,；;\n]*$")
+_CJK_WH_AFTER_RE = lazy_re(r"哪|誰|谁|幾|几|多少|什麼|什么|是不是|有沒有|有没有|進度|进度|進展|进展")
+_CJK_REQUEST_LEAD_RE = lazy_re(r"(?:請|请|幫|帮|麻煩|麻烦|可以|能不能|能否|想要|要)[^。？?！!，,；;\n]*$")
 
 
 def _cjk_modifier_in_wh_clause(text: str, start: int, end: int) -> bool:
@@ -649,16 +667,16 @@ def _cjk_modifier_in_wh_clause(text: str, start: int, end: int) -> bool:
     return bool(m and "的" in after[:m.start()])
 
 
-_CJK_WHETHER_INSIDE_RE = re.compile(r"有沒有|有没有|是否|有無|有无|會不會|会不会")
-_CJK_THEN_RE = re.compile(r"然後|然后|並|并|再|之後|之后|接著|接着")
+_CJK_WHETHER_INSIDE_RE = lazy_re(r"有沒有|有没有|是否|有無|有无|會不會|会不会")
+_CJK_THEN_RE = lazy_re(r"然後|然后|並|并|再|之後|之后|接著|接着")
 
 
 _NOUNISH_ACTIONS = {"build", "lint", "format", "test", "release", "tag", "publish", "deploy", "typecheck", "type-check",
                     "reformat", "install", "apply", "bump"}
-_NOUN_CONTEXT_BEFORE_RE = re.compile(
+_NOUN_CONTEXT_BEFORE_RE = lazy_re(
     r"\b(?:handles?|handled|defin\w*|run\s+by|steps?|targets?|envs?|environments?|jobs?|scripts?|stages?|tasks?|recipes?)\b[^.?!;\n]{0,25}$",
     re.IGNORECASE)
-_WH_SENTENCE_RE = re.compile(r"^\W*(?:which|what|where|who|how|when|why)\b", re.IGNORECASE)
+_WH_SENTENCE_RE = lazy_re(r"^\W*(?:which|what|where|who|how|when|why)\b", re.IGNORECASE)
 
 
 def _action_word_used_as_noun(text: str, match: "re.Match[str]") -> bool:
@@ -722,6 +740,7 @@ def find_mutations(text: str, question_nouns: bool = True) -> List[Tuple[int, st
             continue  # 幫我看有沒有加 X: the added thing is what is asked about
         found.append((m.start(), m.group(0).strip()))
     found.extend(_find_cjk_disposals(stripped))
+    found.extend(_find_cjk_operations(stripped))
     found.sort()
     return found
 
@@ -733,7 +752,7 @@ def find_mutation(text: str, question_nouns: bool = True) -> Optional[str]:
 
 
 # Shell mutations that hide inside a pipeline or a one-liner: "sed -i", "xargs rm", "perl -pi", "dd of=".
-SHELL_MUTATION_RE = re.compile(
+SHELL_MUTATION_RE = lazy_re(
     r"\bsed\s+(?:-\S+\s+)*-(?:[A-Za-z]*i|-in-place)\S*|"
     r"\bperl\s+(?:-\S+\s+)*-[A-Za-z]*i\S*|"
     r"\bxargs\b[^|;&\n]*?\b(?:rm|mv|cp|chmod|chown|tee|truncate|git\s+rm|unlink|shred)\b|"
@@ -759,31 +778,35 @@ def find_shell_mutation(text: str) -> Optional[str]:
 # Trailing imperative: a question followed by a clause that asks for an action
 # ("Why is the build broken? Please get it green."). Split at sentence ends and
 # at ", then" style joins; the first question clause arms the check.
-_SENTENCE_SPLIT_RE = re.compile(
+_SENTENCE_SPLIT_RE = lazy_re(
     r"[?？！!。；;\n]+|\.(?=\s|$)|[,，]\s*(?=(?:and then|then|and|please|also|so)\b)|[,，]\s*(?=(?:請|请|然後|然后|再|並|并|順便|顺便|幫我|帮我|幫忙|帮忙))",
     re.IGNORECASE,
 )
-_ABBREV_RE = re.compile(r"\b(e)\.(g)\.|\b(i)\.(e)\.|\b(vs|etc|cf)\.", re.IGNORECASE)
-_QUESTION_START_RE = re.compile(
+_ABBREV_RE = lazy_re(r"\b(e)\.(g)\.|\b(i)\.(e)\.|\b(vs|etc|cf)\.", re.IGNORECASE)
+_QUESTION_START_RE = lazy_re(
     r"^\W*(?:(?:and|then|also|but|so|please)\s+)?(?:what|which|where|why|how|who|whom|whose|when)\b",
     re.IGNORECASE,
 )
-_QUESTION_CJK_RE = re.compile(r"嗎|吗|哪|什麼|什么|為什麼|为什么|為何|为何|怎麼|怎么|如何|是否|有沒有|有没有|多少|誰|谁|幾|几|是不是|有無|有无|呢")
-_QUESTION_AUX_RE = re.compile(
+_QUESTION_CJK_RE = lazy_re(r"嗎|吗|哪|什[麼么](?!\s*(?:都|也))|為什麼|为什么|為何|为何|怎麼|怎么|如何|是否|有沒有|有没有|多少|誰|谁|幾|几|是不是|有無|有无|呢")
+_QUESTION_AUX_RE = lazy_re(
     r"^\W*(?:(?:and|then|also|but|so)\s+)?(?:(?:is|are|does|did|was|were|can|could|should|has)\s+\w|"
     r"(?:do|have)\s+(?:we|you|i|they|any|all|these|those)\b)",
     re.IGNORECASE,
 )
-_QUESTION_HEDGE_RE = re.compile(
+_QUESTION_HEDGE_RE = lazy_re(
     r"^\W*(?:(?:and|then|also|but|so)\s+)?(?:i\s+(?:wonder|was wondering)\s+(?:if|whether)\b|"
     r"(?:i'?m\s+|i\s+am\s+)?(?:not sure|unsure|not certain)\s+(?:if|whether|where|which|what|how|why|the)\b|"
     r"(?:i'?m\s+|i\s+am\s+)?curious\s+(?:if|whether|which|what|how|why|where)\b)",
     re.IGNORECASE,
 )
-_QUESTION_CJK_HEDGE_RE = re.compile(r"不確定|不确定|不知道|想知道|好奇")
+_QUESTION_CJK_HEDGE_RE = lazy_re(r"不確定|不确定|不知道|想知道|好奇")
 # Restriction phrases: "不用重現", "別跑", "不必實際執行", "不需要改".
 _CJK_RESTRICT = r"(?:不用|不必|不需要|別|别)\s*(?:實際|实际)?(?:重現|重现|執行|执行|跑|改|修)"
-_TRAILING_READONLY_RE = re.compile(
+# "不要修改", "請勿更動", "別碰": a ban on editing. The verbs are listed so that "別忘了更新" stays an action.
+_CJK_EDIT_BAN = (r"(?:不要|別|别|請勿|请勿|切勿|勿|不用|不必|不需要|不需|不可以|不可|不能|不得|不准|禁止|無須|无须|毋須)\s*"
+                 r"(?:再|去|動手|动手|直接|實際|实际|擅自|隨便|随便)?\s*"
+                 r"(?:修改|更改|改動|改动|更動|更动|變更|变更|編輯|编辑|寫入|写入|改|動到|动到|動|动|碰)")
+_TRAILING_READONLY_RE = lazy_re(
     r"^\W*(?:(?:just|only|simply|please|and|then|also|first|先|請|请|只要|只|麻煩|麻烦|順便|顺便|幫我|帮我|幫忙|帮忙|只需要|只需|僅|仅)\s*)*"
     r"(?:tell me|show me|show|list|explain|describe|summari[sz]e|report(?: back)?|answer|point me|give me (?:the|a) (?:path|file|name|list)|"
     r"let me know|name|identify|locate|find (?:out|me)|look (?:at|in|into|through)|inspect|open(?!\s+(?:(?:a|an|the)\s+)?(?:new\s+)?(?:pr|prs|pull request|mr|merge request|issue|ticket|branch)\b)|view|check(?!\s+(?:out|in)\b)|consult|read|"
@@ -795,23 +818,25 @@ _TRAILING_READONLY_RE = re.compile(
     r"\b(?:do not|don't|dont|no need to|without) (?:change|modify|edit|touch|write|fix|run|alter)\b|"
     r"\bno (?:changes|edits|writes)\b|\bread[- ]?only\b|"
     + _CJK_RESTRICT +
+    r"|^\W*(?:(?:也|並且|并且|並|并|且|同時|同时|另外|此外|但|請|请|先|都)\s*)*" + _CJK_EDIT_BAN +
+    r"|^\W*(?:禁止|請勿|请勿|不要|勿)\s*(?:做|作|進行|进行)?\s*任何(?:的)?\s*(?:修改|變更|变更|更動|更动|改動|改动)"
     r"|只要看|只看|只要告訴|只要告诉|不用改|不用修|不要改|不要動|不要动|先不要動|先不要动|不需要改|不用動|不用动|不必改|無須修改|无须修改|唯讀|只讀|只读",
     re.IGNORECASE,
 )
 # Looser hints that a follow-up clause only says how to look ("Paths only.", "git show 看就好", "不要執行").
-_READONLY_HINT_RE = re.compile(
+_READONLY_HINT_RE = lazy_re(
     r"\bonly\b|\b(?:use|using|check|via|with|from)\s+(?:the\s+)?(?:`?(?:rg|grep|git|wc|cat|find|ls|head|tail|jq)\b|git log|blame)|"
     r"\b(?:is|are) fine\b|\bwill do\b|\bis enough\b|"
     + _CJK_RESTRICT + r"|"
     r"就好|即可|就行|而已|不要\s*(?:build|執行|执行|跑|編譯|编译)|不用\s*(?:執行|执行|跑|build)|回報|回报|回答|說明|说明|摘要|簡單|简单|用\s*(?:rg|grep|git|wc|cat|find)\b",
     re.IGNORECASE,
 )
-_RO_COMPOUND_ACTION_RE = re.compile(
+_RO_COMPOUND_ACTION_RE = lazy_re(
     r"\b(?:and|then)\s+(?:also\s+)?(?:fix|apply|make|change|update|edit|run|delete|remove|add|write|create|commit|push|"
     r"patch|rewrite|rename|get|set|turn|generate)\b|然後|然后",
     re.IGNORECASE,
 )
-_COURTESY_RE = re.compile(
+_COURTESY_RE = lazy_re(
     r"^\W*(?:thanks?(?: you| a lot| so much| in advance| again)*|thx|ty|cheers|no rush|no hurry|not urgent|take your time|"
     r"please|pls|appreciated|much appreciated|ok|okay|hi|hello|hey|sorry|any ideas|thoughts|asap|"
     r"謝謝|谢谢|感謝|感谢|多謝|多谢|麻煩了|麻烦了|辛苦了|不急|拜託|拜托|謝啦|謝囉|先謝謝|不好意思|請|请)"
@@ -819,13 +844,13 @@ _COURTESY_RE = re.compile(
     re.IGNORECASE,
 )
 _PATHISH = r"[`'\"]?[\w@~-]*[/._#][\w./\\:#@~-]*[`'\"]?"
-_REFERENCE_RE = re.compile(
+_REFERENCE_RE = lazy_re(
     r"^\W*(?:see(?: also)?|refs?|cf|files?|paths?|repo|dir|located (?:at|in)|in|at|from|source|context|note|fyi|參考|参考|檔案|文件|路徑|路径|位置|見|见)"
     r"\s*[:：]?\s*" + _PATHISH + r"(?:[,\s]+" + _PATHISH + r"){0,3}\W*$|^\W*" + _PATHISH + r"\W*$",
     re.IGNORECASE,
 )
 # A statement that opens with a subject or a determiner is background, not an instruction.
-_NON_IMPERATIVE_START_RE = re.compile(
+_NON_IMPERATIVE_START_RE = lazy_re(
     r"^\W*(?:(?:i|i'm|i've|i'd|we|we're|you|it|it's|its|the|this|that|these|those|my|our|your|there|here|he|she|they|a|an|"
     r"context|background|note|fyi|btw|for|in|on|at|with|by|because|since|currently|right now)\b|"
     r"這|这|那|我|我們|我们|它|他|她|該|该|背景|備註|备注|註|注|目前|現在|现在|專案|项目|因為|因为|由於|由于)",
@@ -835,12 +860,12 @@ _NON_IMPERATIVE_START_RE = re.compile(
 
 # An informational label ("Sources: ...", "背景：...") only describes the task. Its remainder is an action only
 # when it holds a real mutation verb or an execution signal. Task, Goal, Todo, Action, Next, Fix, Steps are not labels.
-_INFO_LABEL_RE = re.compile(
+_INFO_LABEL_RE = lazy_re(
     r"^\W*(?:sources?|references?|refs?|background|context|notes?|see also|breadth|thoroughness|scope|today|date|repo|"
     r"subject|背景|來源|来源|參考|参考|備註|备注|範圍|范围)\s*[:：]\s*(?P<rest>.*)$",
     re.IGNORECASE | re.DOTALL,
 )
-_PATHLIKE_TOKEN_RE = re.compile(
+_PATHLIKE_TOKEN_RE = lazy_re(
     r"^[`'\"(\[]*(?:[a-z][a-z0-9+.-]*://\S+|(?:\.{0,2}/|~/)?[\w@.-]+(?:/[\w@.%#?=&~+-]*)+/?|[\w@-]+(?:\.[\w@-]+)*\.[A-Za-z0-9]{1,8})"
     r"[`'\")\].:;]*$",
     re.IGNORECASE,
@@ -848,7 +873,7 @@ _PATHLIKE_TOKEN_RE = re.compile(
 
 
 # "if so, renew it": a conditional instruction, also inside an informational label.
-_CONDITIONAL_LEAD_RE = re.compile(
+_CONDITIONAL_LEAD_RE = lazy_re(
     r"^\W*(?:if so|if not|if yes|if it(?:'s| is)|if they(?:'re| are)|if (?:needed|necessary|expired|stale)|otherwise|"
     r"如果是|若是|如果有|若有|如果不是|若不是|是的話|是的话|否則|否则)\s*[,，]?\s*(?:then\s+|就\s*|則\s*|则\s*)?(?P<rest>.+)$",
     re.IGNORECASE | re.DOTALL,
@@ -928,7 +953,7 @@ def find_trailing_imperative(text: str) -> Optional[str]:
 
 
 # Moderate-complexity work that needs flash even when read-only.
-HEAVY_RE = re.compile(
+HEAVY_RE = lazy_re(
     r"\b("
     r"tests?|pytest|unittest|jest|vitest|go test|cargo test|npm test|"
     r"debug|bug|root[- ]cause|multi-file|across (?:files|modules|packages)|"
@@ -944,7 +969,7 @@ HEAVY_RE = re.compile(
 # Bounded single-hop lookups. Deliberately narrow: bare words such as
 # "find", "ls", "count", "status" or "version" are too common in English and
 # produced false flash_lite routing in 1.1.0.
-LITE_RE = re.compile(
+LITE_RE = lazy_re(
     r"\b("
     r"scout|look ?up|locate|where is|where are|"
     r"grep|ripgrep|glob|search for|find_by_name|grep_search|list_dir|view_file|"
@@ -959,7 +984,7 @@ LITE_RE = re.compile(
 )
 
 
-CJK_HEAVY_RE = re.compile(
+CJK_HEAVY_RE = lazy_re(
     r"(?<![會会能可要用])(?:執行|执行|跑|運行|运行|重跑)[^。？?！!，,]{0,8}?(?:測試|测试)|調查|调查|上網查|上网查|綜合|综合|記憶體洩漏|内存泄漏|效能分析|性能分析|剖析|"
     r"除錯|偵錯|调试|根因|根本原因|編譯|编译|建置|構建|构建|基準測試|基准测试|效能測試|性能测试|"
     r"跨(?:檔案|文件|模組|模块|套件|包)|多(?:檔案|文件)|呼叫圖|调用图|相依|依賴|依赖|追蹤|追踪|深入(?:分析|研究)|彙整|汇总|綜整|文件研究"
@@ -967,12 +992,12 @@ CJK_HEAVY_RE = re.compile(
 
 
 # 建置設定, 除錯用的 logger: the heavy word labels a thing to look up.
-CJK_HEAVY_NOUN_AFTER_RE = re.compile(
+CJK_HEAVY_NOUN_AFTER_RE = lazy_re(
     r"^(?:設定|设置|配置|用|的設定|腳本|脚本|範本|模板|紀錄|记录|報告|报告|檔|文件|目錄|目录)"
 )
 
 
-CJK_LITE_RE = re.compile(
+CJK_LITE_RE = lazy_re(
     r"在哪(?:裡|里|個|个)?|位於|位于|哪(?:個|个)(?:檔案|文件|函式|函数)|列出(?:檔案|文件|目錄|目录)|"
     r"搜尋|搜索|查找|是否存在|有沒有|有没有|行號|行号|單一檔案|单一文件"
 )
@@ -1043,7 +1068,7 @@ def find_lite(text: str) -> Optional[str]:
 # The caller declares the task read-only. Mutation and heavy keywords in such
 # prompts are usually the topic ("review the fixes", "plan the migration"),
 # so those rules lose their confidence and a judge may take over.
-READ_ONLY_RE = re.compile(
+_READ_ONLY_BASE_RE = lazy_re(
     r"\bread[- ]?only\b|"
     r"\bdo(?: not|n't) (?:modify|edit|change|write|touch) (?:anything|any files?|the (?:repo|code|workspace))\b|"
     r"\bno (?:edits|writes|changes)\b|"
@@ -1056,23 +1081,73 @@ READ_ONLY_CONFIDENCE = 0.6
 
 
 # The caller also declares that nothing is to be executed or built.
-READ_ONLY_RE = re.compile(
-    READ_ONLY_RE.pattern + r"|"
+_READ_ONLY_EXPLICIT_RE = lazy_re(
+    _READ_ONLY_BASE_RE.pattern + r"|"
     r"不用(?:執行|执行|跑|build)|不要(?:執行|执行|跑|build|編譯|编译)|看檔案就好|看文件就好|用 ?git (?:show|log|blame) 看就好|"
     r"\bdig through the git history\b|\b(?:do not|don't|no need to) (?:run|execute|build)\b",
     re.IGNORECASE,
 )
 
 
+# The same ban on editing in everyday Chinese. It says nothing about running things ("重現一下，不要動任何程式碼").
+_READ_ONLY_TEXT_RE = lazy_re(
+    _READ_ONLY_EXPLICIT_RE.pattern + r"|" + _CJK_EDIT_BAN +
+    r"\s*(?:到|了)?\s*(?:任何|任何的)\s*(?:一個|一个)?\s*(?:東西|东西|檔案|档案|文件|程式碼|程式码|程式|代码|源碼|源码|內容|内容|地方)(?!\s*的|名)|"
+    + _CJK_EDIT_BAN + r"\s*(?:東西|东西|檔案|档案|文件|程式碼|程式码|代码|內容|内容)(?=\s*(?:$|[，,。.;；!！、）)\n]|喔|哦|就好|即可))|"
+    r"(?:什麼|什么|啥|一行|任何東西|任何东西|任何檔案|任何文件|檔案|文件|程式碼|代码|東西|东西)(?:都|也|一律)\s*" + _CJK_EDIT_BAN + r"|"
+    r"(?:禁止|請勿|请勿|不要|勿)\s*(?:做|作|進行|进行)?\s*任何(?:的)?\s*(?:修改|變更|变更|更動|更动|改動|改动)|"
+    r"只看不(?:改|動|动)|只(?:查|讀|读|找)不(?:改|動|动)",
+    re.IGNORECASE,
+)
+
+
+# "Do not change anything else", "其他什麼都不要改", "除了 a.py 之外不要動任何檔案" limit an edit to one place.
+_SCOPE_LIMIT_AFTER_RE = lazy_re(
+    r"\s*(?:else\b|except\b|other than\b|besides\b|outside\b|apart from\b|beyond\b|"
+    r"(?:到|任何|任何的)*\s*(?:其他|其它|其餘|其余|別的|别的|無關|无关|以外|之外|除了))",
+    re.IGNORECASE,
+)
+_SCOPE_LIMIT_BEFORE_RE = lazy_re(
+    r"(?:(?:其他|其它|其餘|其余|別的|别的|剩下|除了|除此|以外|之外|只改|只動|只动|只修改)[^。；;！!？?\n]*|"
+    r"\b(?:except|apart from|other than|besides)\b[^.;!?\n]*)$",
+    re.IGNORECASE,
+)
+
+
+class _ReadOnlyDeclaration:
+    """Matches that ban every edit, not the ones that only limit where the edit goes."""
+
+    def __init__(self, text_re: Any) -> None:
+        self._text_re = text_re
+
+    @property
+    def pattern(self) -> str:
+        return self._text_re.pattern
+
+    def finditer(self, text: str) -> Iterator[Any]:
+        for m in self._text_re.finditer(text):
+            if not (_SCOPE_LIMIT_AFTER_RE.match(text, m.end()) or _SCOPE_LIMIT_BEFORE_RE.search(text[max(0, m.start() - 80):m.start()])):
+                yield m
+
+    def search(self, text: str) -> Any:
+        return next(self.finditer(text), None)
+
+
+# The edit words of the prompt are its topic.
+READ_ONLY_RE = _ReadOnlyDeclaration(_READ_ONLY_TEXT_RE)
+# Also proof, on its own, that the task is a lookup.
+READ_ONLY_EVIDENCE_RE = _ReadOnlyDeclaration(_READ_ONLY_EXPLICIT_RE)
+
+
 # Positive lookup signal: the short-prompt fallback sends a prompt to the
 # scout only when it asks to find or list something. Unknown goes to the worker.
-LOOKUP_SIGNAL_RE = re.compile(
+LOOKUP_SIGNAL_RE = lazy_re(
     r"[?？]|"
     r"\b(?:where|which|what|find|locate|list|show me|look up|grep|search for|how many)\b|"
     r"(?:^|[.;!\n])\s*(?:does|do|did|is|are|was|were|can)\b|"
     r"(?:^|[.;!\n])\s*(?:show|view|print|open|看|查看)\b|(?:^|[.;!\n])\s*(?:看|查看)|"
     r"\bcheck(?:ed|ing)? (?:whether|if)\b|\b(?:tail|read|summari[sz]e|explain|walk me through|tell me|display|cat)\b|"
-    r"哪裡|哪里|哪個|哪个|哪些|哪幾|哪几|在哪|列出|找出|查找|有沒有|有没有|是不是|什麼|什么|多少|幾個|几个|有哪些|"
+    r"哪裡|哪里|哪個|哪个|哪些|哪幾|哪几|在哪|列出|找出|查找|有沒有|有没有|是不是|什[麼么](?!\s*(?:都|也))|多少|幾個|几个|有哪些|"
     r"看一下|貼上來|贴上来|貼出來|贴出来|弄清楚|搞清楚|釐清|厘清|讀|读|摘要|總結|总结|解釋|解释|顯示|显示|告訴我|告诉我|說明|说明|了解|怎麼|怎么|如何",
     re.IGNORECASE,
 )
@@ -1083,7 +1158,7 @@ LOOKUP_SIGNAL_RE = re.compile(
 RUN_VERBS = r"run|rerun|re-run|execute|profile|benchmark|measure|build|deploy|apply"
 
 
-RUN_TASK_RE = re.compile(
+RUN_TASK_RE = lazy_re(
     r"(?:(?:^|[.;:!?\n]\s*|\b(?:then|and|please|also)\s+)(?:" + RUN_VERBS + r")\s+(?!(?:git|ls|cat|grep|rg|head|tail|wc|find)\b)\S)|"
     r"\brun the\s+\w+|\btop to bottom\b|(?:^|\s)\d?>>?\s*(?!/dev/null)[\w./~-]+|"
     r"(?<![會会能可要用別别])(?:重跑|跑一次|跑一下|跑|執行|执行|量一下)(?:\s*[A-Za-z0-9_./`'\"-]|一次|一下|\s|$)",
@@ -1091,14 +1166,14 @@ RUN_TASK_RE = re.compile(
 )
 
 
-CLI_START_RE = re.compile(
+CLI_START_RE = lazy_re(
     r"^\s*`?(?:ruff|mypy|pytest|npm|pnpm|yarn|cargo|go|make|terraform|kubectl|docker|gradle|\./gradlew|tsc|eslint|"
     r"python3?|node|bash)\s+[^\s\u4e00-\u9fff]",
 )
 
 
 # Docs or web research: the scout has no web access.
-DOCS_LOOKUP_RE = re.compile(
+DOCS_LOOKUP_RE = lazy_re(
     r"(?:官方文件|文件|文檔|文档|\bdocs\b|\bdocumentation\b|\bchangelog\b|\brelease notes\b)"
     r"[^。\n]{0,40}?(?:查一下|查|最新|\blook up\b|\bcheck the latest\b)|"
     r"(?:查一下|查|最新|\blook up\b|\bcheck the latest\b)[^。\n]{0,40}?"
@@ -1108,7 +1183,7 @@ DOCS_LOOKUP_RE = re.compile(
 
 
 # The scout has no web access: explicit web tools, vendor docs sites and release notes on a site need a worker.
-WEB_NEED_RE = re.compile(
+WEB_NEED_RE = lazy_re(
     r"\bweb ?fetch\b|\bweb ?search\b|\bsearch (?:the )?web\b|\b(?:on|from) the web(?=\s*(?:$|[.,;:!?)\n]|\s(?:for|to|about|and|or|instead|first|too|as|if|when|then|using|with)\b))|"
     r"\b(?:search|look(?:ing)? (?:it |this |that )?up|check|find|read|browse|google)\b[^.\n]{0,40}\bonline\b|"
     r"\bonline (?:docs?|documentation|search|sources?)\b|"
@@ -1122,7 +1197,7 @@ WEB_NEED_RE = re.compile(
 
 # The newest version of outside software is only known online ("latest Python 3 release", "check nodejs.org",
 # "on PyPI", 最新版本). A local tag, branch, commit or our own package version is a read.
-OUTSIDE_VERSION_RE = re.compile(
+OUTSIDE_VERSION_RE = lazy_re(
     r"\b(?:latest|newest|current)\s+(?:[\w.+-]+\s+){0,3}?(?:release|version)s?\b"
     r"(?![^.\n?]{0,40}\b(?:tag|branch|commit|in (?:this|the|our) repo|in git|here)\b)|"
     r"\b(?:newest|latest)\b[^.\n?]{0,30}\bon (?:pypi|npm(?:js)?|crates\.io|docker hub)\b|"
@@ -1131,7 +1206,7 @@ OUTSIDE_VERSION_RE = re.compile(
     r"(?<![檔档文件案專专項项目庫库])最新(?:的)?(?:穩定|稳定)?(?:版本?|發行|发行|版號|版号)(?![^。？?\n]{0,10}(?:檔|档|文件|設定|设定))",
     re.IGNORECASE,
 )
-_OWN_VERSION_RE = re.compile(r"\b(?:our|this|the)\s+(?:package|project|repo|app)(?:'s)?\b|\bof (?:our|this) \w+|"
+_OWN_VERSION_RE = lazy_re(r"\b(?:our|this|the)\s+(?:package|project|repo|app)(?:'s)?\b|\bof (?:our|this) \w+|"
                             r"(?:哪個|哪个|哪支|哪一個)(?:檔案|档案|文件|檔|档)|專案|项目|本專案|本项目", re.IGNORECASE)
 
 
@@ -1141,13 +1216,13 @@ def _outside_version(text: str) -> bool:
         _OWN_VERSION_RE.search(text) and not re.search(r"\.(?:com|org|net|io|dev)\b|pypi|npm|上網|上网|官網|官网", text, re.I))
 
 # A local file or path named like a doc ("CHANGELOG", "docs/guide.md", "CHANGELOG.md") is a read, not a web lookup.
-_LOCAL_PATH_RE = re.compile(r"(?<![\w:/.-])(?:\./|\.\./|~/)?[\w.-]+(?:/[\w.-]*)+")
-_DOMAINISH_RE = re.compile(r"^(?:www\.|[\w-]+\.(?:com|org|net|io|dev|app|ai|co|edu|gov|tw|jp)\b)", re.IGNORECASE)
-_LOCAL_DOC_FILE_RE = re.compile(
+_LOCAL_PATH_RE = lazy_re(r"(?<![\w:/.-])(?:\./|\.\./|~/)?[\w.-]+(?:/[\w.-]*)+")
+_DOMAINISH_RE = lazy_re(r"^(?:www\.|[\w-]+\.(?:com|org|net|io|dev|app|ai|co|edu|gov|tw|jp)\b)", re.IGNORECASE)
+_LOCAL_DOC_FILE_RE = lazy_re(
     r"\b[\w-]*(?:changelog|release[-_]?notes|docs?|documentation|readme|history|news)[\w-]*\.(?:md|rst|txt|adoc)\b",
     re.IGNORECASE,
 )
-_LOCAL_DOC_BARE_RE = re.compile(r"\b(?:CHANGELOG|RELEASE[-_]?NOTES|HISTORY|NEWS)\b")
+_LOCAL_DOC_BARE_RE = lazy_re(r"\b(?:CHANGELOG|RELEASE[-_]?NOTES|HISTORY|NEWS)\b")
 _LOCAL_DOC_DETERMINERS = {"the", "our", "this", "my", "local", "repo", "repo's", "project's"}
 
 
@@ -1168,19 +1243,19 @@ _DOC_WORD = (r"(?:docs?|documentation|documents?|documented|documenting|release 
              r"handbook|specs?|specification|rfcs?|api docs)")
 _NOT_PRODUCT = {"the", "our", "this", "that", "these", "those", "your", "my", "their", "its", "project", "repo", "local", "read",
                 "check", "summarize", "summarise", "compare", "see", "open", "update", "fix", "add", "api", "readme", "internal"}
-_PRODUCT_DOCS_RE = re.compile(
+_PRODUCT_DOCS_RE = lazy_re(
     r"(?<![\w/.-])([A-Z][a-z][\w.+-]*|[a-z][\w.+-]*[A-Z][\w.+-]*)(?:'s)?(?:\s+v?\d+(?:\.\d+)*)?\s+"
     r"(?:(?:[A-Z][A-Za-z]*|API|SDK|CLI)\s+){0,2}"
     r"(?:(?:current|latest|official|upstream|newest|public)\s+)*" + _DOC_WORD + r"\b")
-_GENERIC_EXTERNAL_DOCS_RE = re.compile(
+_GENERIC_EXTERNAL_DOCS_RE = lazy_re(
     r"\b(?:upstream|official|latest|current|newest)\s+(?:(?!(?:our|this|my|repo|project|local|the)\b)[\w.+-]+\s+){0,3}?"
     + _DOC_WORD + r"\b", re.IGNORECASE)
-_CJK_EXTERNAL_DOCS_RE = re.compile(
+_CJK_EXTERNAL_DOCS_RE = lazy_re(
     r"官方(?:文件|文檔|文档|說明|说明|手冊|手册|參考|参考)|官網|官网|最新版?(?:的)?(?:官方)?(?:文件|文檔|文档|說明|说明|手冊|手册)|"
     r"上游(?:文件|文檔|文档)|參考文件|参考文档|參考手冊|参考手册|"
     r"\b[A-Z][a-z][\w.+-]*(?:\s+v?\d+(?:\.\d+)*)?(?:\s*(?:API|SDK|CLI))?\s*的?\s*"
     r"(?:文件|文檔|文档|說明書|说明书|手冊|手册|參考|参考|規格|规格)")
-_LOCAL_SCOPE_RE = re.compile(
+_LOCAL_SCOPE_RE = lazy_re(
     r"\b(?:in|from|of)\s+(?:this|the|our)\s+(?:repo|repository|codebase|project)\b|本專案|本项目|這個專案|这个项目|repo 裡|repo 里|倉庫|仓库",
     re.IGNORECASE)
 
@@ -1212,7 +1287,7 @@ def needs_web(text: str) -> bool:
 
 
 # A run that is still asked for after the how-to-run phrases are blanked: "...and run it", "execute them", 跑一次.
-RUN_DIRECTIVE_RE = re.compile(
+RUN_DIRECTIVE_RE = lazy_re(
     r"\b(?:re-?run|run|execute)\s+(?:it|them|that|this|these)\b|"
     r"\b(?:and|then)\s+(?:also\s+|then\s+)?(?:re-?run|run|execute)\b(?!\s+[`'\"]?(?:git|ls|cat|grep|rg|head|tail|wc|find|sed|awk)\b)|"
     r"(?<![會会能可要用別别])(?:跑一次|跑一下|然後跑|然后跑|執行一次|执行一次|並執行|并执行|並跑|并跑|再跑|再執行|再执行)",
@@ -1233,10 +1308,10 @@ def find_run_task(text: str) -> Optional[str]:
     return m.group(0).strip() if m else None
 
 
-NUMBERED_RULE_RE = re.compile(r"(?m)^\s*[0-9]+[.)]\s+")
+NUMBERED_RULE_RE = lazy_re(r"(?m)^\s*[0-9]+[.)]\s+")
 
 
-TEST_RUNNER_RE = re.compile(
+TEST_RUNNER_RE = lazy_re(
     r"\b(pytest|python(?:\d+(?:\.\d+)?)?\s+-m\s+unittest|npm\s+test|pnpm\s+test|yarn\s+test|vitest|jest|cargo\s+test|go\s+test)\b",
     re.IGNORECASE,
 )
@@ -1245,7 +1320,7 @@ TEST_RUNNER_RE = re.compile(
 # Commands that are never English prose; the rest need a flag or a path as first argument.
 _PLAIN_COMMANDS = {"ls", "wc", "rg", "grep", "egrep", "fgrep", "du", "df", "pwd", "jq", "nl", "stat", "md5sum", "sha256sum",
                    "uptime", "journalctl", "systemctl"}
-_PATHISH_ARG_RE = re.compile(r"^(?:-\S|[~./]|\S*[/.]\S*)")
+_PATHISH_ARG_RE = lazy_re(r"^(?:-\S|[~./]|\S*[/.]\S*)")
 
 
 def is_read_only_command(prompt: str) -> bool:
@@ -1335,22 +1410,22 @@ _POLITE_STRONG_EN = (
     r"(?:great|nice|good|helpful|better|awesome|cool|useful) if you(?: could| would| can)?)\s+"
     + _POLITE_ADV + r"(?:" + _POLITE_PAST_ALT + r"|" + _POLITE_BASE_ALT + r")\b"
 )
-POLITE_STRONG_EN_RE = re.compile(_POLITE_STRONG_EN, re.IGNORECASE)
+POLITE_STRONG_EN_RE = lazy_re(_POLITE_STRONG_EN, re.IGNORECASE)
 # Weaker frames also open lookups ("When does it start running?"); a wh- or auxiliary question opening
 # the sentence, and any negation just before the frame, cancel them.
-POLITE_WEAK_EN_RE = re.compile(
+POLITE_WEAK_EN_RE = lazy_re(
     r"\b(?:try|start|begin|keep|finish|continue|consider|proceed with)\s+(?:by\s+)?" + _POLITE_ADV
     + r"(?:" + _POLITE_ING_ALT + r")\b",
     re.IGNORECASE,
 )
-_POLITE_WEAK_OPEN_RE = re.compile(
+_POLITE_WEAK_OPEN_RE = lazy_re(
     r"^\s*(?:what|which|where|when|why|how|who|does|did|do|is|are|was|were|will|can)\b", re.IGNORECASE)
-_POLITE_WEAK_NEG_RE = re.compile(r"(?:n't|\bnot|\bnever|\bwithout|\bno)\s+(?:\w+\s+){0,2}$", re.IGNORECASE)
+_POLITE_WEAK_NEG_RE = lazy_re(r"(?:n't|\bnot|\bnever|\bwithout|\bno)\s+(?:\w+\s+){0,2}$", re.IGNORECASE)
 _POLITE_CJK_FRAME = (r"(?:麻煩你|麻烦你|麻煩|麻烦|能不能幫我|能不能帮我|可以幫我|可以帮我|能不能幫忙|能不能帮忙|可以幫忙|可以帮忙|"
                      r"幫忙|帮忙|請你|请你|勞煩|劳烦|拜託你|拜托你)")
 _POLITE_CJK_ACTION = (CJK_MUTATION_RE.pattern + r"|更新|清理|整理|調整|调整|重跑|重新|升|確保|确保|補|补|換|换|裝|装|"
                       r"設定|设定|設置|设置|處理|处理|優化|优化|搬|移動|移动|發布|发布|部署|測試|测试|驗證|验证|跑|執行|执行|運行|运行|寫|写|改|刪|删|修")
-POLITE_CJK_RE = re.compile(
+POLITE_CJK_RE = lazy_re(
     _POLITE_CJK_FRAME + r"(?:(?!說明|说明|解釋|解释|了解|介紹|介绍|哪|查|看|找|列出|告訴|告诉|是什麼|是什么|[。？?！!，,]).){0,20}?"
     r"(?:" + _POLITE_CJK_ACTION + r")"
 )
@@ -1358,13 +1433,13 @@ POLITE_CJK_RE = re.compile(
 
 # Any polite frame, bare 請/幫我 included ("請問" and 申請/邀請 are not frames). The first verb after a frame is an
 # action unless it is a read-only verb; 把/preposition openings are left to the windowed pattern above.
-_POLITE_CJK_ANY_FRAME_RE = re.compile(
+_POLITE_CJK_ANY_FRAME_RE = lazy_re(
     r"(?<![申邀聘延敬約约催特])(?:" + _POLITE_CJK_FRAME + r"|請(?![問求假客教益示願])|请(?![问求假客教益示愿])|幫我|帮我)"
 )
-_POLITE_CJK_FILLER_RE = re.compile(
+_POLITE_CJK_FILLER_RE = lazy_re(
     r"(?:[你您先再也就]|順便|顺便|具體|具体|精確|精确|明確|明确|完整|清楚|準確|准确|確實|确实|一併|一并|一起|同時|同时|另外|順手|顺手|一下|幫我|帮我|幫忙|帮忙|直接|仔細|仔细|詳細|详细|簡單|简单|盡量|尽量|務必|务必|能不能|可以|不妨|麻煩|麻烦)*"
 )
-_POLITE_CJK_READ_RE = re.compile(
+_POLITE_CJK_READ_RE = lazy_re(
     r"看|查|找|讀|读|列|確認|确认|檢查|检查|比對|比对|對照|对照|統計|统计|說明|说明|解釋|解释|告訴|告诉|問|问|回報|回报|翻|搜尋|搜寻|閱讀|阅读|總結|总结|摘要|追蹤|追踪|追查|追|盤點|盘点|分析|研究|調查|调查|留意|注意|比較|比较|評估|评估|判斷|判断|推測|推测|確定|确定|了解|釐清|厘清|查證|查证|核對|核对|檢視|检视|審視|审视|掃|扫|瀏覽|浏览|計算|计算|數|数|估"
 )
 _POLITE_CJK_NOT_VERB = "把將将在於于從从對对用以依按針针不別别勿莫無无毋禁切避"
@@ -1381,7 +1456,7 @@ def _polite_cjk_action(stripped: str) -> Optional[str]:
     return None
 
 
-_FEEL_FREE_RE = re.compile(r"\bfeel\s+free\s+to\s+(?:also\s+)?(?:re-?run|run|execute|exec)\b", re.IGNORECASE)
+_FEEL_FREE_RE = lazy_re(r"\bfeel\s+free\s+to\s+(?:also\s+)?(?:re-?run|run|execute|exec)\b", re.IGNORECASE)
 
 
 def find_polite_request(text: str) -> Optional[str]:
@@ -1513,7 +1588,7 @@ def _read_only_has_last_word(text: str, rule: str) -> bool:
     return not any(offset >= last and CLAUSE_START_RE.search(text[:offset]) for offset, _ in find_mutations(text))
 
 
-_SCOUT_IMPERATIVE_START_RE = re.compile(
+_SCOUT_IMPERATIVE_START_RE = lazy_re(
     r"^\W*(?:(?:please|then|also|and|just)\s+)*(?:get|make|clear|kill|bring|take|put|turn|ensure|use|go|try|do|let|start|stop|"
     r"restart|reset|clean|tidy|squash|generate|build|fix|skip|disable|enable|mark|unpin|raise|lower|increase|decrease|"
     r"speed up|mute|silence|comment out|uncomment|open(?: a| an| the)? (?:new )?(?:pr|pull request|mr|issue|ticket|branch)|"
@@ -1522,15 +1597,15 @@ _SCOUT_IMPERATIVE_START_RE = re.compile(
 )
 
 
-_LIST_LINE_RE = re.compile(r"^\s*(?:[-*\u2022]\s+|\d+[.)\u3001]\s*)")
+_LIST_LINE_RE = lazy_re(r"^\s*(?:[-*\u2022]\s+|\d+[.)\u3001]\s*)")
 
 
-_SEQUENCED_RE = re.compile(
+_SEQUENCED_RE = lazy_re(
     r"^\W*(?:and\s+then|then|after\s+that|afterwards?|next|once\s+(?:that'?s\s+)?(?:done|finished)|following\s+that)\b[,\s]*"
     r"(?:(?:please|also|just)\s+)*([a-z][\w-]*)",
     re.IGNORECASE,
 )
-_SEQUENCED_CJK_RE = re.compile(r"^\W*(?:然後|然后|接著|接着|之後|之后|再)\s*(?:請|请)?\s*(\S)")
+_SEQUENCED_CJK_RE = lazy_re(r"^\W*(?:然後|然后|接著|接着|之後|之后|再)\s*(?:請|请)?\s*(\S)")
 _SEQUENCED_READ_WORDS = {
     "read", "look", "check", "list", "report", "tell", "show", "summarize", "summarise", "explain", "describe", "return",
     "answer", "paste", "print", "note", "compare", "confirm", "verify", "find", "locate", "identify", "count", "trace",
@@ -1549,7 +1624,7 @@ def _sequenced_action(clause: str) -> bool:
 
 
 # Sequencing words that open a sentence ("Afterwards push the branch.", "然後把 build 推上去") hide the verb that follows.
-_SEQUENCER_OPEN_RE = re.compile(
+_SEQUENCER_OPEN_RE = lazy_re(
     r"(^|[.!?;。！？；\n])([ \t]*)\W*?(?:(?:and\s+then|then|afterwards?|after\s+that|next|finally|lastly|also|additionally|"
     r"once\s+(?:you\s+are\s+|you'?re\s+|that'?s\s+)?(?:done|finished)|when\s+(?:you\s+are\s+|you'?re\s+)?(?:done|finished)|"
     r"following\s+that)\b[,\s]*|(?:然後|然后|接著|接着|之後|之后|最後|最后|另外|順便|顺便|完成後|完成后|再)[，,\s]*(?:請|请)?\s*)+",
@@ -1582,10 +1657,10 @@ _OPENING_SKIP = {
     "has", "had", "my", "its", "their", "here", "last", "latest", "recent", "top", "newest", "oldest", "previous",
     "unused", "stale", "pending", "unresolved", "few", "many", "several", "total", "step", "part", "phase", "plan", "note", "notes", "important",
 }
-_OPENING_RE = re.compile(r"^\W*(?:(?:please|just|also|kindly|and|then)\s+)*([A-Za-z][\w-]*)\s+([^\s,.;:!?]+)")
-_OPENING_OBJECT_RE = re.compile(
+_OPENING_RE = lazy_re(r"^\W*(?:(?:please|just|also|kindly|and|then)\s+)*([A-Za-z][\w-]*)\s+([^\s,.;:!?]+)")
+_OPENING_OBJECT_RE = lazy_re(
     r"^(?:the|a|an|this|that|these|those|all|every|each|any|both|its|their|our|my|your|it|them|`.*|.*[_./\d`'\"-].*|[A-Z][A-Z_]{2,})$")
-_OPENING_READ_PHRASE_RE = re.compile(
+_OPENING_READ_PHRASE_RE = lazy_re(
     r"^\W*(?:(?:please|just|also|kindly)\s+)*(?:(?:make|build|generate)\s+(?:a|an|the|some)\s+(?:\w+\s+)?(?:list|note|notes|summary|table|"
     r"inventory|map|overview|report|diagram|outline|comparison|count|tally|checklist)\b|set\s+aside\b|"
     r"take\s+(?:a|an|the)\s+(?:look|peek|glance|note)\b|put\s+together\b)",
@@ -1593,7 +1668,7 @@ _OPENING_READ_PHRASE_RE = re.compile(
 
 
 # Verbs of _SCOUT_IMPERATIVE_START_RE that are never read verbs: they fire without an object check.
-_OPENING_FORCE_RE = re.compile(
+_OPENING_FORCE_RE = lazy_re(
     r"^\W*(?:(?:please|then|also|and|just)\s+)*(?:comment\s+out|uncomment|speed\s+up|clear|kill|bring|turn|restart|reset|"
     r"clean|tidy|squash|generate|skip|disable|enable|mark|unpin|raise|lower|increase|decrease|mute|silence|"
     r"(?:stub|rip|factor|strip|swap|carve|break|pull|split|cut|pare|spin|wipe|tear|knock|blank|zero)\s+out|"
@@ -1613,7 +1688,7 @@ _CJK_OPENING_VERBS = (
     "包一層|包一层|對齊|对齐|改寫|改写|重寫|重写|簡化|简化|優化|优化|移除|刪除|删除|刪|删|拿掉|搬|塞|換|换|改|加|寫|写|"
     "新增|修正|修復|修复|修|拆開|拆开|拆掉|重構|重构|抽離|抽离|內嵌|内嵌|攔截|拦截|限流|節流|节流|防抖|去重|排序|"
     "升級|升级|降級|降级|遷移|迁移|轉換|转换|改用|改成|改為|改为")
-_CJK_OPENING_RE = re.compile(
+_CJK_OPENING_RE = lazy_re(
     r"^\W*(?:(?:請|請你|请|请你|幫我|帮我|幫忙|帮忙|麻煩你?|麻烦你?|先|直接|再|然後|然后)\s*)*(?:" + _CJK_OPENING_VERBS
     + r")(?!的|法|充|查|樣|样|檢|检|密|版|訊|讯|過|过|好的)")
 
@@ -1653,24 +1728,24 @@ _OPENING_NOT_ACTION_LEAD = {
 }
 # Mostly verbs: stub, mock, wire... A preposition after the object ("Stub payments in tests/x.py") stays an action.
 _OPENING_VERBISH = {"stub", "mock", "shim", "wire", "port", "switch", "toggle", "fork", "pipe"}
-_OPENING_NP_TAIL_STRONG_RE = re.compile(
+_OPENING_NP_TAIL_STRONG_RE = lazy_re(
     r"^\s*(?:\w+ing\b|used|stored|kept|defined|called|imported|triggered|loaded|written|read|owned|configured|referenced|"
     r"of|for|that|which|who|where|covering|covers|using|named|is|are|was|were|has|have)\b", re.IGNORECASE)
 # "Lock file entries for urllib3": a second plain noun, plural or abstract, then a preposition.
-_OPENING_COMPOUND_RE = re.compile(
+_OPENING_COMPOUND_RE = lazy_re(
     r"^\s*[a-z][a-z-]*(?:s|tion|ment|ing|ity)\s+(?:of|for|in|on|at|from|about|with|used|stored|defined|that|which)\b")
 _OPENING_DETERMINERS = {"the", "a", "an", "this", "that", "these", "those", "all", "every", "each", "any", "both", "its",
                         "their", "our", "my", "your", "it", "them"}
-_OPENING_NP_TAIL_RE = re.compile(
+_OPENING_NP_TAIL_RE = lazy_re(
     r"^\s*(?:\w+ing\b|used|stored|kept|defined|called|imported|triggered|loaded|written|read|owned|configured|referenced|"
     r"set|of|for|in|on|at|from|about|across|under|inside|within|between|per|with|without|that|which|who|where|"
     r"covering|covers|using|named|called|is|are|was|were|has|have)\b", re.IGNORECASE)
-_OPENING_TARGET_RE = re.compile(
+_OPENING_TARGET_RE = lazy_re(
     r"[`'\"]|\b\w*[_./\\]\w+|\d|\b(?:to|into|onto|for|in|with|via|from)\s+\S", re.IGNORECASE)
-_OPENING_NOUNISH_SUFFIX_RE = re.compile(r"(?:tion|sion|ment|ness|ity|age|ance|ence|ing|ure|ist|ism|ics)$")
-_OPENING_SENTENCE_RE = re.compile(r"(.*?)(?:([.?!;])(?=\s|$)|(:)\s|\n|$)", re.DOTALL)
+_OPENING_NOUNISH_SUFFIX_RE = lazy_re(r"(?:tion|sion|ment|ness|ity|age|ance|ence|ing|ure|ist|ism|ics)$")
+_OPENING_SENTENCE_RE = lazy_re(r"(.*?)(?:([.?!;])(?=\s|$)|(:)\s|\n|$)", re.DOTALL)
 # "No need to look further, just bump X": the read restriction is not the request, what follows is.
-_OPENING_RESTRICTION_RE = re.compile(
+_OPENING_RESTRICTION_RE = lazy_re(
     r"^\W*(?:(?:ok(?:ay)?|so|well|please|just)[,\s]+)*(?:(?:there'?s\s+)?no\s+need\s+(?:to|for)|you\s+don'?t\s+need\s+to|"
     r"don'?t\s+bother(?:\s+(?:to|with))?|no\s+need|skip|forget\s+about)\s+"
     r"(?:look|check|read|grep|search|dig|investigate|inspect|explore|open|trace|verify|review|browse|scan|go|bother|dive|"
@@ -1711,23 +1786,23 @@ def _opening_verb_action(clause: str, question: bool, colon: bool = False) -> bo
 
 
 # A one or two character verb straight in front of a code token: 加密 config/secrets.yaml, 拆 utils/misc.py, 包 `main()`.
-_CJK_VERB_OBJECT_RE = re.compile(
+_CJK_VERB_OBJECT_RE = lazy_re(
     r"^\W*(?:(?:請|请|幫我|帮我|幫忙|帮忙|麻煩你?|麻烦你?|先|直接|再|然後|然后)\s*)*([\u4e00-\u9fff]{1,2}(?<![這那哪每各某此其該该本])(?<![的了])(?![的])\s*)"
     + _CJK_CODE_TOKEN)
 
 
-_BRIEF_LABEL_RE = re.compile(
+_BRIEF_LABEL_RE = lazy_re(
     r"^\W*(?:context|background|task|goal|objective|output|format|report|return|rules?|constraints?|notes?|steps?|scope|"
     r"deliverables?|answer|expected|requirements?|instructions?|focus|summary|example|e\.g|options?|question|todo|"
     r"important|reminder|warning|tip|hint|format|reply|response)\b", re.IGNORECASE)
-_TOPIC_FRAME_COMMA_RE = re.compile(r"^\W*(?:in|for|on|within|inside|regarding|about|at|under|across)\s+\S", re.IGNORECASE)
-_CJK_TAIL_ADVERB_RE = re.compile(r"^(?:(?:順手|顺手|順便|顺便|順道|顺道|麻煩你?|麻烦你?|請|请|幫忙|帮忙|直接|再|然後|然后|並|并|先|也)\s*)+")
+_TOPIC_FRAME_COMMA_RE = lazy_re(r"^\W*(?:in|for|on|within|inside|regarding|about|at|under|across)\s+\S", re.IGNORECASE)
+_CJK_TAIL_ADVERB_RE = lazy_re(r"^(?:(?:順手|顺手|順便|顺便|順道|顺道|麻煩你?|麻烦你?|請|请|幫忙|帮忙|直接|再|然後|然后|並|并|先|也)\s*)+")
 
 
 _ASSIGN_VALUE = r"(?:\d[\w.%-]*|['\"`][^'\"`]+['\"`]|true|false|none|null|[A-Z][A-Z0-9_]{2,}|\S*[/_.]\S*)"
 _ASSIGN_SUBJECT = r"(?:the\s+)?(?:`[^`]+`|[\w./-]+)(?:\s+(?:in|of|for|on)\s+(?:the\s+)?[\w./`-]+)?"
 # "Version in pyproject.toml goes to 2.3", "SESSION_TTL to 3600 in settings.py": an elliptical assignment.
-_ASSIGN_EN_RE = re.compile(
+_ASSIGN_EN_RE = lazy_re(
     r"^\W*" + _ASSIGN_SUBJECT + r"\s+(?:goes\s+to|go\s+to|becomes?|should\s+become|->|=>|:=|=)\s+" + _ASSIGN_VALUE
     + r"|^\W*(?:`[^`]+`|[A-Z][A-Z0-9_]{2,}|\w*[_.]\w+)(?:\s+(?:in|of|for|on)\s+(?:the\s+)?[\w./`-]+)?\s+to\s+"
     + _ASSIGN_VALUE, re.IGNORECASE)
@@ -1754,7 +1829,7 @@ def _opening_clause_action(clause: str, question: bool = False, colon: bool = Fa
 _CJK_MODIFIER_HEADS = {"含", "包含", "附", "附上", "帶", "带", "附帶", "附带", "需要", "想要", "要", "得", "應該", "应该", "有"}
 _CJK_INFO_NOUNS = (r"(?:那一行|那一段|那段|那行|那個|值|路徑|路径|清單|清单|列表|名稱|名称|定義|定义|簽名|签名|輸出|输出|"
                    r"擁有者|负责人|負責人|位置|內容|内容|版本號|版本号|預設值|默认值)")
-_CJK_NEED_INFO_RE = re.compile(r"(?:需要|想要|要看|要知道|想知道)[^，。？?！!]{0,30}?" + _CJK_INFO_NOUNS + r"\s*[。]?\s*$")
+_CJK_NEED_INFO_RE = lazy_re(r"(?:需要|想要|要看|要知道|想知道)[^，。？?！!]{0,30}?" + _CJK_INFO_NOUNS + r"\s*[。]?\s*$")
 
 
 def _cjk_clause_action(clause: str, after_separator: bool = False) -> bool:
@@ -1783,19 +1858,19 @@ def _cjk_clause_action(clause: str, after_separator: bool = False) -> bool:
 # A later sentence that narrows the search rather than asking for work: "Exclude the .git directory."
 # A destination turns it into an edit ("Exclude vendor/ from tsconfig.json", "Exclude the flaky test from CI"),
 # unless that destination is the lookup's own output.
-_SEARCH_SCOPE_SENTENCE_RE = re.compile(
+_SEARCH_SCOPE_SENTENCE_RE = lazy_re(
     r"\W*(?:exclude|ignore|omit)\b(?!.*\b(?:from|in|to|into)\b(?!\s+(?:the\s+|your\s+)?"
     r"(?:search|results?|scan|output|listing|count|answer|report|grep)\b))",
     re.IGNORECASE,
 )
-_SCOPE_VERB_RE = re.compile(r"\W*(?:exclude|ignore|omit)\b", re.IGNORECASE)
+_SCOPE_VERB_RE = lazy_re(r"\W*(?:exclude|ignore|omit)\b", re.IGNORECASE)
 # "End your reply by <doing>": only a verb of reporting keeps it a statement about the answer.
-_ANSWER_BY_ACTION_RE = re.compile(
+_ANSWER_BY_ACTION_RE = lazy_re(
     r"\bby\s+(?!(?:listing|naming|stating|summari[sz]ing|reporting|giving|quoting|citing|noting|showing|linking)\b)\w+ing\b",
     re.IGNORECASE,
 )
 # How to answer, not what to do: "End your reply with the four headers."
-_ANSWER_FORMAT_SENTENCE_RE = re.compile(
+_ANSWER_FORMAT_SENTENCE_RE = lazy_re(
     r"\W*(?:(?:end|finish|close|conclude|start|begin|keep|limit|format|structure)\s+(?:your|the)\s+(?:final\s+)?"
     r"(?:reply|response|answer|report|output|message)\b"
     r"|(?:use|follow)\s+(?:this|the following|these|the)\s+(?:\w+\s+)?(?:report\s+)?(?:format|headers?|template)\b)",
@@ -1895,7 +1970,7 @@ def _scout_opening_action(prompt: str) -> Optional[str]:
 _RUN_PROGRAMS = (r"pip3?|npm|npx|pnpm|yarn|uv|poetry|cargo|docker|docker-compose|kubectl|curl|wget|pytest|tox|terraform|helm|"
                  r"gh|aws|gcloud|python3?|node|brew|apt(?:-get)?|systemctl|ansible|gradle|mvn|bundle|gem|composer|dotnet|"
                  r"make|alembic|rake|flask|django-admin|manage\.py|go|sh|bash|zsh|sudo|\./\S+|\S+\.sh|\S+\.py|psql|mysql|redis-cli")
-_RUN_COMMAND_RE = re.compile(
+_RUN_COMMAND_RE = lazy_re(
     r"(?:\b(?:run|execute|exec|try|invoke|launch)\b|跑一下|跑|執行|执行|運行|运行|(?<!不)(?<!不需)(?<!不需要)(?<!不必)(?<!無須)(?<!无须)(?<!別)(?<!别)用)"
     r"\s*[:：]?\s*`?\$?\s*(?:" + _RUN_PROGRAMS + r")(?![\w-])",
     re.IGNORECASE,
@@ -1909,50 +1984,50 @@ def find_run_command(text: str) -> Optional[str]:
 
 
 # Positive read-only evidence for a scout-typed prompt (rule "scout-unproven" when none is found).
-_DESIRE_EN_RE = re.compile(
+_DESIRE_EN_RE = lazy_re(
     r"(?<!\bno\s)(?<!n't\s)\b(?:should|must|needs?(?:\s+to)?|wants?|wanted|let'?s|we'?ll|we\s+will|gotta|has\s+to|have\s+to|ought|"
     r"would\s+like|i'?d\s+like|going\s+to|supposed\s+to)\b", re.IGNORECASE)
-_DESIRE_CJK_RE = re.compile(r"應該|应该|要有|需要|不要再|別再|别再|才對|才对|得(?=[\u4e00-\u9fff]{1,2}[^的])|(?:^|[，,。\s])來\s*[A-Za-z\u4e00-\u9fff]|要(?![不求])")
+_DESIRE_CJK_RE = lazy_re(r"應該|应该|要有|需要|不要再|別再|别再|才對|才对|得(?=[\u4e00-\u9fff]{1,2}[^的])|(?:^|[，,。\s])來\s*[A-Za-z\u4e00-\u9fff]|要(?![不求])")
 # "We need to know whether...", "Let's start by listing...", "I want to understand how...": a desire for information.
-_DESIRE_READ_RE = re.compile(
+_DESIRE_READ_RE = lazy_re(
     r"\b(?:want|wants|need|needs|wish|plan|would\s+like|i'?d\s+like|let'?s|let\s+us|trying|going)\s+(?:to\s+|us\s+to\s+)?"
     r"(?:(?:start|begin|first)\s+(?:by\s+|with\s+)?)?(?:know|understand|see|find|check|list|read|look|learn|figure|confirm|verify|review|"
     r"listing|reading|checking|looking|reviewing|finding|grepping|searching|locating|inspecting|tracing|"
     r"get\s+a\s+(?:list|view|picture)|get\s+(?:an?\s+)?overview|make\s+sure)\b", re.IGNORECASE)
-_READ_OPEN_CJK_RE = re.compile(
+_READ_OPEN_CJK_RE = lazy_re(
     r"^\W*(?:(?:請|请|幫我|帮我|幫忙|帮忙|先|只要|麻煩你?|麻烦你?|直接|再|然後|然后|想|想要)\s*)*"
     r"(?:看|查|找|讀|读|列|確認|确认|檢查|检查|比對|比对|統計|统计|告訴|告诉|說明|说明|解釋|解释|回報|回报|了解|瞭解|搜尋|搜寻|數|数|"
     r"比較|比较|摘要|盤點|盘点|釐清|厘清|弄清楚|搞清楚)")
-_REQUEST_MODAL_RE = re.compile(
+_REQUEST_MODAL_RE = lazy_re(
     r"^\W*(?:(?:and|then|also|so|but)\s+)?(?:can|could|would|will)\s+(?:you|we)\s+(?!(?:please\s+)?(?:just\s+)?"
     r"(?:tell|show|list|find|check|read|look|explain|describe|give|point|identify|name|summari[sz]e|report|answer|confirm|"
     r"verify|see|let\s+me\s+know|help\s+me\s+(?:find|understand|see|locate))\b)", re.IGNORECASE)
-_NP_LOOKUP_EN_RE = re.compile(
+_NP_LOOKUP_EN_RE = lazy_re(
     r"^\W*(?:[\w'./-]+\s+){0,5}?(?:of|in|for|from|touching|used\s+by|defined\s+in|across|under|older\s+than|"
     r"containing|matching|referencing|covering|covers|calling|importing|using|raising|returning|handling|mentioning|"
     r"that|which)\s+\S", re.IGNORECASE)
-_NP_LOOKUP_CJK_RE = re.compile(r"(?:清單|清单|列表|名單|名单|位置|路徑|路径|定義|定义|用法)\s*$")
-_RETURN_RE = re.compile(
+_NP_LOOKUP_CJK_RE = lazy_re(r"(?:清單|清单|列表|名單|名单|位置|路徑|路径|定義|定义|用法)\s*$")
+_RETURN_RE = lazy_re(
     r"\b(?:tell|show|give|point(?:ed)?|send|get)\s+me\b|找出|查出|列出|貼出|贴出|印出|挑出|(?:給我|给我|告訴我|告诉我)", re.IGNORECASE)
 _NP_LEAD = {"last", "latest", "recent", "top", "newest", "oldest", "previous", "unused", "stale", "dead", "old", "new",
             "current", "existing", "pending", "unresolved", "failing", "broken", "few", "many", "several", "total", "first",
             "all", "any", "every", "each", "other", "open", "closed", "open"}
-_RUN_READ_RE = re.compile(r"^\W*(?:please\s+)?(?:run|execute|use|try)\s+(.+?)(?:\s+(?:and|then)\s+.*)?$", re.IGNORECASE)
-_DESIRE_INFO_RE = re.compile(
+_RUN_READ_RE = lazy_re(r"^\W*(?:please\s+)?(?:run|execute|use|try)\s+(.+?)(?:\s+(?:and|then)\s+.*)?$", re.IGNORECASE)
+_DESIRE_INFO_RE = lazy_re(
     r"\b(?:need|needs|want|wants|looking\s+for|require|requires)\s+(?:to\s+see\s+|to\s+know\s+)?(?:the|a|an|its|their)?\s*(?:[\w-]+\s+){0,2}?"
     r"(?:lines?|values?|paths?|names?|lists?|signatures?|outputs?|definitions?|owners?|locations?|snippets?|contents?)\b",
     re.IGNORECASE)
 _CODE_WORD = r"(?:`[^`]+`|[A-Z][A-Z0-9_]{2,}|[A-Za-z_]\w*[_.][\w.]*|[\w.-]*/[\w./-]*|[a-z]+[A-Z]\w*)"
-_VALUE_TOKEN_RE = re.compile(r"(?<![\w./-])\d+(?:\.\d+)*(?![\w./-])|['\"][^'\"]+['\"]|\b(?:true|false|none|null)\b", re.IGNORECASE)
+_VALUE_TOKEN_RE = lazy_re(r"(?<![\w./-])\d+(?:\.\d+)*(?![\w./-])|['\"][^'\"]+['\"]|\b(?:true|false|none|null)\b", re.IGNORECASE)
 _RELATIVE_VERBS = ("reads?|uses?|calls?|imports?|sets?|defines?|loads?|returns?|raises?|writes?|exports?|requires?|"
                    "touche[sd]|references?|accepts?|expects?|emits?|logs?|checks?|handles?|parses?|takes?|registers?|exposes?|supports?|consumes?|produces?")
-_TERSE_EN_RE = re.compile(
+_TERSE_EN_RE = lazy_re(
     r"^\W*(?:" + _CODE_WORD + r"|(?:the|all|every|each|any)\s+)", re.IGNORECASE)
-_TERSE_RELATIVE_RE = re.compile(
+_TERSE_RELATIVE_RE = lazy_re(
     r"^\W*(?:the|all|every|each|any)\s+[\w\s./-]{1,40}?\s+(?:" + _RELATIVE_VERBS + r")\W*$", re.IGNORECASE)
-_TERSE_CJK_RE = re.compile(r"^\W*" + _CODE_WORD + r"\s*(?:裡的|里的|裏的|底下的|中的|內的|内的|下的|的)\s*\S")
-_CJK_EDIT_HINT_RE = re.compile(r"[改換换調调刪删補补修加]|設為|設成|设为|设成|應該|应该|要有|需要")
-_FINITE_RE = re.compile(
+_TERSE_CJK_RE = lazy_re(r"^\W*" + _CODE_WORD + r"\s*(?:裡的|里的|裏的|底下的|中的|內的|内的|下的|的)\s*\S")
+_CJK_EDIT_HINT_RE = lazy_re(r"[改換换調调刪删補补修加]|設為|設成|设为|设成|應該|应该|要有|需要")
+_FINITE_RE = lazy_re(
     r"\b(?:is|are|was|were|will|shall|has|have|had|does|do|did|goes|go|becomes?|gets?|turns?|stays?|remains?)\b|->|=>|\s=\s",
     re.IGNORECASE)
 
@@ -1975,7 +2050,7 @@ def _scout_read_evidence(text: str, prompt: str) -> Optional[str]:
     if len(prompt) > 600:
         paragraphs = re.split(r"\n[ \t]*\n", prompt.strip())
         subject = paragraphs[-1].strip()
-    if READ_ONLY_RE.search(text):
+    if READ_ONLY_EVIDENCE_RE.search(text):
         return "read-only declaration"
     if is_read_only_command(prompt):
         return "read-only command"
@@ -2044,7 +2119,7 @@ def _scout_trailing_imperative(text: str, prompt: str) -> Optional[str]:
 
 
 # A verb outside the word lists that opens a clause and takes an object ("...and raise it to 30s", "make it faster").
-_WORKER_ACTION_EN_RE = re.compile(
+_WORKER_ACTION_EN_RE = lazy_re(
     r"(?:^|[.;!?\n]\s*|\b(?:and|then|also|please)\s+(?:(?:then|also|please)\s+)*)"
     r"([a-z][\w-]*)\s+(?:it|them|that|this|those|these|its|the|a|an|to)\b",
     re.IGNORECASE,
@@ -2057,13 +2132,13 @@ _WORKER_READ_WORDS = {
     "to", "of", "in", "on", "for", "with", "it", "this", "that", "these", "those", "there", "i", "we", "you", "so",
     "but", "or", "not", "no", "yes", "just", "only", "please", "also", "then", "and",
 }
-_WORKER_ACTION_CJK_RE = re.compile(
+_WORKER_ACTION_CJK_RE = lazy_re(
     r"(?:並|并|然後|然后|再|順便|顺便|接著|接着)(?!\s*(?:告訴|告诉|說明|说明|回報|回报|列|查|看|找|確認|确认|比對|比对|統計|统计|整理|報告|报告|回答))"
 )
 
 
 # Research that spans the codebase is a worker job even when it only reads.
-_WORKER_BROAD_RE = re.compile(r"\bacross\b|\bend[- ]to[- ]end\b|\bmap out\b|\bflows? (?:from|through)\b|\btrace\b", re.IGNORECASE)
+_WORKER_BROAD_RE = lazy_re(r"\bacross\b|\bend[- ]to[- ]end\b|\bmap out\b|\bflows? (?:from|through)\b|\btrace\b", re.IGNORECASE)
 
 
 def _opens_with_read_verb(prompt: str) -> bool:
@@ -2074,9 +2149,9 @@ def _opens_with_read_verb(prompt: str) -> bool:
 _CLI_WORDS = ("pip3?|npm|pnpm|yarn|uv|poetry|cargo|docker|kubectl|curl|wget|pytest|tox|terraform|helm|gh|aws|gcloud|"
               "python3?|node|npx|brew|apt(?:-get)?|systemctl|ansible|gradle|mvn|bundle|gem|composer|dotnet|"
               "go (?:build|test|run|mod|vet|get|install|env|list)|make\\s+(?:-\\w+|test|build|lint|install|clean|all|check|deploy|run)")
-_CLI_BARE_RE = re.compile(r"(?<![\w./-])(?:" + _CLI_WORDS + r")\s+\S", re.IGNORECASE)
-_CODE_SPAN_RE = re.compile(r"`([^`\n]+)`")
-_SHELL_LINE_RE = re.compile(r"(?m)^\s*[$>]\s+(\S.*)$")
+_CLI_BARE_RE = lazy_re(r"(?<![\w./-])(?:" + _CLI_WORDS + r")\s+\S", re.IGNORECASE)
+_CODE_SPAN_RE = lazy_re(r"`([^`\n]+)`")
+_SHELL_LINE_RE = lazy_re(r"(?m)^\s*[$>]\s+(\S.*)$")
 
 
 def _names_non_readonly_command(prompt: str) -> bool:
@@ -2087,7 +2162,7 @@ def _names_non_readonly_command(prompt: str) -> bool:
     return bool(_CLI_BARE_RE.search(_CODE_SPAN_RE.sub(" ", prompt)))
 
 
-_WORKER_READ_START_RE = re.compile(
+_WORKER_READ_START_RE = lazy_re(
     r"^\W*(?:(?:please|just|also|and|then|first)\s+)*(?:find|list|show|tell|give|print|read|look|check|explain|describe|"
     r"summari[sz]e|count|identify|name|display|locate|grep|search|cat|report|answer|return|point|open|view)\b|"
     r"^\W*(?:用\s*\S+\s*)?(?:列出|找出|查|看|讀|读|告訴|告诉|說明|说明|解釋|解释|比對|比对|確認|确认|檢查|检查|統計|统计|搜尋|搜寻)")
@@ -2144,7 +2219,7 @@ def _worker_lookup(text: str, prompt: str, workspace: str, requested: str, lite:
         return False
     stripped = prompt.strip()
     question = _is_question_clause(stripped, "?" if stripped[-1:] in ("?", "？") else "")
-    return bool(_is_readonly_question(text) or READ_ONLY_RE.search(text) or read_command or question
+    return bool(_is_readonly_question(text) or READ_ONLY_EVIDENCE_RE.search(text) or read_command or question
                 or _opens_with_read_verb(prompt))
 
 
@@ -2236,7 +2311,7 @@ def _decide_by_rules(subagent: Dict[str, Any], use_role: bool = True) -> Tuple[D
     if mutation:
         if (bare_type == SCOUT_TYPE and _read_only_has_last_word(text, "mutation") and not needs_web(text)
                 and not find_run_directive(text) and not find_run_command(text) and not find_run_task(text) and not EXECUTION_RE.search(_blank_run_objects(text))
-                and not find_shell_mutation(text) and not find_polite_request(text)):
+                and not _find_cjk_operations(text) and not find_shell_mutation(text) and not find_polite_request(text)):
             return done(_rule_decision("flash_lite", None, "scout-read-only",
                                        f"scout declares read-only; '{mutation}' is the topic"))
         if bare_type == SCOUT_TYPE:
@@ -2305,7 +2380,7 @@ def _decide_by_rules(subagent: Dict[str, Any], use_role: bool = True) -> Tuple[D
     if len(prompt) > 450:
         return done(_rule_decision("flash", None, "long-prompt", "long prompt"))
     if len(prompt) <= 320:
-        if (LOOKUP_SIGNAL_RE.search(text) or READ_ONLY_RE.search(text)) and not run_task:
+        if (LOOKUP_SIGNAL_RE.search(text) or READ_ONLY_EVIDENCE_RE.search(text)) and not run_task:
             if topic_only:
                 return done(_rule_decision("flash_lite", None, "question-noun",
                                            "read-only question; migration/debug/build/test named as a topic"))

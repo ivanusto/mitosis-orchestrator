@@ -948,3 +948,28 @@
 {"id": "v10l-en-16", "prompt": "What is the latest release tag in this repo?", "expected": "flash_lite", "lang": "en", "category": "outside-version"}
 {"id": "v10l-zh-06", "prompt": "Python 3.14 最新版本是多少？", "expected": "flash", "lang": "zh", "category": "outside-version"}
 {"id": "v10l-zh-07", "prompt": "哪個檔案寫了專案最新版本號？", "expected": "flash_lite", "lang": "zh", "category": "outside-version"}
+{"id": "v11l-zh-01", "prompt": "找出 add 函式定義在哪個檔案。不要修改任何檔案。", "expected": "flash_lite", "lang": "zh", "category": "no-edit-declaration"}
+{"id": "v11l-zh-02", "prompt": "找出 add 函式定義在哪個檔案。請勿修改檔案。", "expected": "flash_lite", "lang": "zh", "category": "no-edit-declaration"}
+{"id": "v11l-zh-03", "prompt": "找出刪除快取的函式在哪裡。不要更動任何內容。", "expected": "flash_lite", "lang": "zh", "category": "no-edit-declaration"}
+{"id": "v11l-zh-04", "prompt": "找出刪除快取的函式在哪裡。别动任何文件。", "expected": "flash_lite", "lang": "zh", "category": "no-edit-declaration"}
+{"id": "v11l-zh-05", "prompt": "哪個腳本負責重新部署？", "expected": "flash_lite", "lang": "zh", "category": "no-edit-declaration"}
+{"id": "v11l-zh-06", "prompt": "上次部署到 staging 的是哪個 commit？", "expected": "flash_lite", "lang": "zh", "category": "no-edit-declaration"}
+{"id": "v11l-zh-07", "prompt": "哪個 commit 讓 CI 轉綠？", "expected": "flash_lite", "lang": "zh", "category": "no-edit-declaration"}
+{"id": "v11l-zh-08", "prompt": "不必實際重現，看程式碼就好：哪個函式丟出逾時？", "expected": "flash_lite", "lang": "zh", "category": "no-edit-declaration"}
+{"id": "v11l-zh-09", "prompt": "重新部署的流程寫在哪個文件？", "expected": "flash_lite", "lang": "zh", "category": "no-edit-declaration"}
+{"id": "v11l-zh-10", "prompt": "那個 commit 有沒有改 README？啥都别改。", "expected": "flash_lite", "lang": "zh", "category": "no-edit-declaration"}
+{"id": "v11l-zh-11", "prompt": "把設定改掉，不要改任何其他東西。", "expected": "flash", "lang": "zh", "category": "scope-limit"}
+{"id": "v11l-zh-12", "prompt": "修好登入錯誤，不要動其他檔案。", "expected": "flash", "lang": "zh", "category": "scope-limit"}
+{"id": "v11l-zh-13", "prompt": "找到那個 flag 然後關掉它，其他什麼都不要改。", "expected": "flash", "lang": "zh", "category": "scope-limit"}
+{"id": "v11l-zh-14", "prompt": "執行測試，不要改任何東西。", "expected": "flash", "lang": "zh", "category": "scope-limit"}
+{"id": "v11l-zh-15", "prompt": "把 timeout 改成 30 秒，其他什麼都不要改。", "expected": "flash", "lang": "zh", "category": "scope-limit"}
+{"id": "v11l-zh-16", "prompt": "哪個檔案定義 add？幫它加上 docstring，不要修改其他檔案。", "expected": "flash", "lang": "zh", "category": "scope-limit"}
+{"id": "v11l-zh-17", "prompt": "除了 calc.py，不要改任何檔案，並加上 mul 函式。", "expected": "flash", "lang": "zh", "category": "scope-limit"}
+{"id": "v11l-zh-18", "prompt": "部署到 staging，什麼都不要改。", "expected": "flash", "lang": "zh", "category": "scope-limit"}
+{"id": "v11l-zh-19", "prompt": "什麼都不要改，部署到 staging。", "expected": "flash", "lang": "zh", "category": "scope-limit"}
+{"id": "v11l-zh-20", "prompt": "重啟 nginx，什麼都不要動。", "expected": "flash", "lang": "zh", "category": "scope-limit"}
+{"id": "v11l-zh-21", "prompt": "讓 CI 轉綠，測試檔不要動。", "expected": "flash", "lang": "zh", "category": "scope-limit"}
+{"id": "v11l-zh-22", "prompt": "實際重現給我看，不要改程式。", "expected": "flash", "lang": "zh", "category": "scope-limit"}
+{"id": "v11l-zh-23", "prompt": "檢查設定後部署到 staging。", "expected": "flash", "lang": "zh", "category": "scope-limit"}
+{"id": "v11l-zh-24", "prompt": "add 在哪裡？別忘了把它改名成 plus。", "expected": "flash", "lang": "zh", "category": "scope-limit"}
+{"id": "v11l-en-25", "prompt": "Set the timeout to 30 in config.py. Do not change anything else.", "expected": "flash", "lang": "en", "category": "scope-limit"}

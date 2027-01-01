@@ -123,7 +123,8 @@ class ExploreLookupTest(unittest.TestCase):
                        "List every call site of the add function in src/. Do not modify anything.",
                        "Which patch rewrote the parser? Paths only, read-only.",
                        "Find the commit that renames parse_hdr and say which file it touched. Read-only.",
-                       "找出哪個 commit 修改了 parse_token，不要修改任何檔案"):
+                       "找出哪個 commit 修改了 parse_token，不要修改任何檔案",
+                       "找出哪個 commit 修改了 parse_token，不要改任何東西"):
             self.assertEqual(self.tier(prompt)[0], "flash_lite", prompt)
         self.assertEqual(self.tier("Which commit fixes the login bug? Read-only."),
                          ("flash_lite", "builtin-pin-tiered-lookup"))
@@ -135,8 +136,7 @@ class ExploreLookupTest(unittest.TestCase):
                        "Find the cron job and remove it.",
                        "Locate the feature flag and disable it. Read-only.",
                        "找到那個旗標然後關掉它。不要改其他東西。",
-                       # Known cost gap: the colloquial 不要改任何東西 is not read as a read-only declaration.
-                       "找出哪個 commit 修改了 parse_token，不要改任何東西"):
+                       "找到那個旗標然後關掉它，不要改任何東西"):
             self.assertEqual(self.tier(prompt)[0], "flash", prompt)
 
     def test_would_edit_or_run_stays_on_worker(self):
