@@ -21,6 +21,7 @@ from .common import (
     _get,
     _get_env,
     _no_opinion,
+    is_agy_child_conversation,
     is_claude_code_payload,
     is_codex_hook_payload,
     is_codex_payload,
@@ -74,6 +75,7 @@ from .platforms.claude import (
     _handle_agent_message,
     _handle_claude_subagent_stop,
     _handle_claude_task_or_agent,
+    _handle_claude_workflow,
 )
 from .platforms.codex import (
     CODEX_COLLAB_TOOLS,
@@ -149,6 +151,8 @@ def handle_session_start(payload: Optional[Dict[str, Any]] = None) -> Dict[str, 
     if (is_claude_code_payload(p) or is_codex_hook_payload(p)) and str(p.get("agent_id") or "").strip():
         # A subagent's (post-compaction) SessionStart: the model is the worker's, not the primary's,
         # and the primary delegation policy must not be pushed at it. No opinion.
+        return {}
+    if is_agy_child_conversation(p):
         return {}
     target_file = "config.toml" if (is_codex_payload(p) or "CODEX_CONFIG_PATH" in os.environ) else "settings.json"
     if is_codex_hook_payload(p) and p.get("model"):
@@ -293,7 +297,7 @@ def _turn_nudge_steps(payload: Dict[str, Any], state: Dict[str, Any]) -> List[Di
 def handle_pre_invocation(payload: Dict[str, Any]) -> Dict[str, Any]:
     # A subagent's own prompt (Codex sends UserPromptSubmit with agent_id) is
     # neither a new primary turn nor a primary model to check.
-    if payload.get("agent_id"):
+    if payload.get("agent_id") or is_agy_child_conversation(payload):
         return {}
     state = load_state(payload)
     if is_codex_hook_payload(payload) and payload.get("cwd") and isinstance(payload["cwd"], str):
@@ -608,7 +612,9 @@ def handle_pre_tool_use(payload: Dict[str, Any]) -> Dict[str, Any]:
     if tool_name in ("send_message", "SendMessage", "followup_task"):
         return _handle_agent_message(payload, tool_name, args)
     if tool_name == "run_workflow":
-        return _handle_run_workflow(args)
+        return _handle_run_workflow(args, payload)
+    if tool_name == "Workflow" and is_claude_code_payload(payload):
+        return _handle_claude_workflow(payload, args)
     if tool_name == "define_subagent":
         return _handle_define_subagent(args)
     if tool_name == "manage_subagents":

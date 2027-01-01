@@ -1,9 +1,40 @@
 """Shared constants, platform detection and hook-result helpers."""
 
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, NamedTuple, Optional
+
+
+class LazyPattern:
+    """A regex compiled on first use. Every hook call is a new process, and most never route a prompt.
+
+    `pattern` is readable without compiling, so patterns can be built from each other. A broken pattern
+    would only fail when used: tests/test_lazy_patterns.py compiles all of them.
+    """
+
+    __slots__ = ("pattern", "_flags", "_compiled")
+
+    def __init__(self, pattern: str, flags: int = 0) -> None:
+        self.pattern = pattern
+        self._flags = flags
+        self._compiled = None  # type: Any
+
+    def compiled(self) -> Any:
+        if self._compiled is None:
+            self._compiled = re.compile(self.pattern, self._flags)
+        return self._compiled
+
+    def __getattr__(self, name: str) -> Any:  # search, match, finditer, sub, flags, ...
+        if name.startswith("__"):  # copy and pickle probe these: never compile for them
+            raise AttributeError(name)
+        return getattr(self.compiled(), name)
+
+
+def lazy_re(pattern: str, flags: int = 0) -> LazyPattern:
+    return LazyPattern(pattern, flags)
+
 
 def _load_sibling(name: str) -> Any:
     """Load scripts/<name>.py by file path (scripts/ is not on sys.path), cached in sys.modules."""
@@ -291,8 +322,22 @@ def _ask(reason: str, payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any
     return {"decision": "ask", "reason": reason}
 
 
+def is_agy_child_conversation(payload: Dict[str, Any]) -> bool:
+    """True for an agy agent that another conversation started and that runs hooks itself.
+
+    agy runs no hooks inside invoke_subagent children, but run_workflow agents are main agents: they fire every
+    hook with their own conversationId and the starter's rootConversationId (recorded on agy 1.6.7). They are
+    workers, so the delegation policy, the frontier-model warning and the primary's guards are not for them.
+    """
+    root = str(payload.get("rootConversationId") or "").strip()
+    own = str(payload.get("conversationId") or "").strip()
+    return bool(root and own and root != own)
+
+
 def is_primary_agent(payload: Dict[str, Any], state: Optional[Dict[str, Any]] = None) -> bool:
     """Return True if caller is the primary orchestrator agent (not a subagent)."""
+    if is_agy_child_conversation(payload):
+        return False
     if payload.get("isSubagent") is True or payload.get("is_subagent") is True:
         return False
     # Claude Code adds agent_id / agent_type to hook input when a subagent makes the call.

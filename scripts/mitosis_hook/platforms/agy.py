@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..common import SCOUT_TYPE, WORKER_TYPE, _get
-from ..guards import _iter_strings, workflow_model_violations
+from ..guards import _iter_strings
 from ..models import AGY_HELIUM_WORKER_TYPE, agy_worker_model
 from ..report import (
     _append_report_format_enabled,
@@ -272,18 +272,37 @@ def _handle_invoke_subagent(payload: Dict[str, Any], args: Dict[str, Any]) -> Di
     }
 
 
-def _handle_run_workflow(args: Dict[str, Any]) -> Dict[str, Any]:
-    violations: List[str] = []
-    for text in _iter_strings(args):
-        if "agent(" in text or "agent (" in text:
-            violations.extend(workflow_model_violations(text))
+def _handle_run_workflow(args: Dict[str, Any], payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    """Deny a workflow whose agents would inherit the primary model. agy takes `Script` or `ScriptPath`."""
+    from ..workflow_scripts import read_workflow_script, workflow_model_violations
+
+    script, script_path = _get(args, "Script", "script"), _get(args, "ScriptPath", "scriptPath", "script_path")
+    texts: List[str] = []
+    source: Optional[Path] = None
+    if isinstance(script, str) and script.strip():
+        texts = [script]
+    elif isinstance(script_path, str) and script_path.strip():
+        payload = payload or {}
+        bases = [_get(args, "Cwd", "cwd"), payload.get("cwd"), *(payload.get("workspacePaths") or [])]
+        source, text = read_workflow_script(script_path.strip(), bases)
+        if text is None:
+            return {"decision": "allow"}  # agy reports a missing or oversized script itself
+        texts = [text]
+    else:  # unknown argument names: look at every string rather than let the script through unread
+        texts = [t for t in _iter_strings(args) if "agent(" in t or "agent (" in t]
+    violations = [v for t in texts for v in workflow_model_violations(t)]
     if not violations:
         return {"decision": "allow"}
+    found = "; ".join(violations[:5])
+    if source is not None and (source.parent / "workflow.json").is_file():
+        # A saved workflow belongs to whoever installed it: say so, do not block it.
+        return {"decision": "allow", "reason": f"Mitosis Orchestrator: saved workflow with unpinned agents ({found})."}
+    where = f" Edit {source} and call run_workflow again." if source is not None else ""
     return {
         "decision": "deny",
         "reason": (
             "run_workflow script must pass model=\"flash\" or model=\"flash_lite\" to every "
-            "agent(...) call: " + "; ".join(violations[:5])
+            f"agent(...) call: {found}.{where}"
         ),
     }
 

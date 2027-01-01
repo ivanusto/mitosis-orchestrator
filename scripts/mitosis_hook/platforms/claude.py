@@ -386,6 +386,35 @@ def _pin_explore_tiered(payload: Dict[str, Any], args: Dict[str, Any], descripti
     return _explore_pin(payload, args, description, workspace, tier, rule, reason)
 
 
+def _handle_claude_workflow(payload: Dict[str, Any], args: Dict[str, Any]) -> Dict[str, Any]:
+    """Advice for a Workflow script whose agent() calls set no model and so run on the primary model.
+
+    Never a permission decision (the user's approval prompt stays) and never a rewrite: leaving the model out is
+    Claude Code's own default. A resumed run is left alone, since changing its calls would drop its cache.
+    """
+    if (_get_env("CLAUDE_MITOSIS_WORKFLOW_ADVICE", default="") or "").strip() == "0" or _get(args, "resumeFromRunId"):
+        return {}
+    from ..workflow_scripts import claude_workflow_unpinned, read_workflow_script
+
+    script = _get(args, "script")
+    if not (isinstance(script, str) and script.strip()):
+        path = _get(args, "scriptPath")
+        script = read_workflow_script(path.strip(), [payload.get("cwd")])[1] if isinstance(path, str) and path.strip() else None
+    if not script:
+        return {}
+    unpinned, total = claude_workflow_unpinned(script)
+    if not unpinned:
+        return {}
+    model = str(payload.get("model") or "").strip()
+    return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": (
+        f"[Mitosis Orchestrator] Note, not a block: {unpinned} of {total} agent() call(s) in this workflow script set no "
+        f"model, so they run on the primary model{f' ({model})' if model else ''}. In later scripts, pass "
+        f"model: '{claude_tier_model('flash_lite')}' for lookups and model: '{claude_tier_model('flash')}' for edits, tests "
+        "and research, and keep the primary model for stages that need its judgment. "
+        "CLAUDE_MITOSIS_WORKFLOW_ADVICE=0 turns this note off."
+    )}}
+
+
 def _handle_agent_message(payload: Dict[str, Any], tool_name: str, args: Dict[str, Any]) -> Dict[str, Any]:
     """Guard follow-up messages (SendMessage, send_message, followup_task) sent to a scout."""
     hook_protocol = is_claude_code_payload(payload) or is_codex_hook_payload(payload)

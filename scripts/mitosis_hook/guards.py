@@ -8,14 +8,7 @@ import shutil
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from .common import ALLOWED_SUBAGENT_MODELS
-from .models import agy_worker_model, model_key
-
-
-AGENT_CALL_RE = re.compile(r"\bagent\s*\(")
-
-
-MODEL_KWARG_RE = re.compile(r"""\bmodel\s*=\s*(?:["']([^"']*)["']|([A-Za-z_][A-Za-z0-9_.]*))""")
+from .common import lazy_re
 
 
 def _extract_apply_patch_files(patch_text_or_args: Any) -> List[str]:
@@ -85,42 +78,6 @@ def _iter_strings(value: Any):
             yield from _iter_strings(v)
 
 
-def _agent_call_bodies(script: str) -> List[str]:
-    """Return the argument text of every top-level agent(...) call (balanced parens)."""
-    bodies = []
-    for m in AGENT_CALL_RE.finditer(script):
-        depth, i, start = 1, m.end(), m.end()
-        while i < len(script) and depth:
-            ch = script[i]
-            if ch == "(":
-                depth += 1
-            elif ch == ")":
-                depth -= 1
-            i += 1
-        bodies.append(script[start : i - 1] if depth == 0 else script[start:])
-    return bodies
-
-
-def _is_agy_worker_model(literal: str) -> bool:
-    """The Gemini Helium worker chosen with AGY_MITOSIS_WORKER_MODEL (id or display label)."""
-    chosen = agy_worker_model()
-    return chosen != "flash" and model_key(literal) == model_key(chosen)
-
-
-def workflow_model_violations(script: str) -> List[str]:
-    violations = []
-    for n, body in enumerate(_agent_call_bodies(script), 1):
-        m = MODEL_KWARG_RE.search(body)
-        if not m:
-            violations.append(f"agent() call #{n} has no model= argument")
-            continue
-        literal = m.group(1)
-        if literal is not None and literal.strip().lower() not in ALLOWED_SUBAGENT_MODELS and not _is_agy_worker_model(literal):
-            violations.append(f"agent() call #{n} uses model={literal!r}")
-        # A bare identifier (variable) is accepted; it cannot be checked statically.
-    return violations
-
-
 PATH_ARG_KEYS = (
     "TargetFile", "AbsolutePath", "SearchPath", "DirectoryPath", "FilePath",
     "NotebookPath", "Path", "SearchDirectory",
@@ -130,7 +87,7 @@ PATH_ARG_KEYS = (
 PATH_LIST_ARG_KEYS = ("Paths", "Files", "TargetFiles", "Includes")
 
 
-WRITE_TOOL_RE = re.compile(r"write|replace|edit|create|delete|remove|rename|move|notebook", re.IGNORECASE)
+WRITE_TOOL_RE = lazy_re(r"write|replace|edit|create|delete|remove|rename|move|notebook", re.IGNORECASE)
 
 
 # Absolute prefixes a command may mention without leaving the workspace
@@ -143,48 +100,48 @@ SYSTEM_PATH_PREFIXES = (
 
 
 # Commands that must always go through the human permission prompt.
-ESCALATION_RE = re.compile(
+ESCALATION_RE = lazy_re(
     r"(?:^|[\s;&|(])(?:sudo|doas|su)\b",
     re.IGNORECASE,
 )
 
 
-RECURSIVE_DELETE_OF_ROOT_RE = re.compile(
+RECURSIVE_DELETE_OF_ROOT_RE = lazy_re(
     r"(?:^|[\s;&|(])rm\s+-[a-zA-Z]*[rf][a-zA-Z]*\s+(?:/|~|\$HOME)(?:\s|$)",
     re.IGNORECASE,
 )
 
 
-SYSTEM_ALTERING_RE = re.compile(
+SYSTEM_ALTERING_RE = lazy_re(
     r"(?:^|[\s;&|(])(?:mkfs(?:\.\w+)?|diskutil\s+erase\w*|shutdown|reboot|"
     r"launchctl\s+(?:unload|remove|bootout)|chown\s+-R|chmod\s+-R\s+\d+\s+/)",
     re.IGNORECASE,
 )
 
 
-FORCE_PUSH_RE = re.compile(r"\bgit\s+push\b[^|;&]*(?:--force\b|\s-f\b)", re.IGNORECASE)
+FORCE_PUSH_RE = lazy_re(r"\bgit\s+push\b[^|;&]*(?:--force\b|\s-f\b)", re.IGNORECASE)
 
 
-PIPE_TO_SHELL_RE = re.compile(
+PIPE_TO_SHELL_RE = lazy_re(
     r"\b(?:curl|wget)\b[^|]*\|\s*(?:sudo\s+)?(?:ba|z|da)?sh\b", re.IGNORECASE
 )
 
 
-ABS_PATH_TOKEN_RE = re.compile(r"""(?:^|[\s=:"'(])((?:/|~/?|\$HOME/?)[A-Za-z0-9._/\-]*)""")
+ABS_PATH_TOKEN_RE = lazy_re(r"""(?:^|[\s=:"'(])((?:/|~/?|\$HOME/?)[A-Za-z0-9._/\-]*)""")
 
 
-DOTDOT_TOKEN_RE = re.compile(r"""(?:^|[\s=:"'(])([A-Za-z0-9._\-/]*\.\.[A-Za-z0-9._\-/]*)""")
+DOTDOT_TOKEN_RE = lazy_re(r"""(?:^|[\s=:"'(])([A-Za-z0-9._\-/]*\.\.[A-Za-z0-9._\-/]*)""")
 
 
 # Windows path handling. ntpath is used (not os.path) so the logic is testable on
 # any platform. It is only active when a root is a Windows path or os.name == "nt",
 # so a backslash in a POSIX command is never read as a path separator.
-_WIN_ABS_RE = re.compile(r"^(?:[A-Za-z]:(?:[\\/]|$)|\\\\)")
+_WIN_ABS_RE = lazy_re(r"^(?:[A-Za-z]:(?:[\\/]|$)|\\\\)")
 
 # , = : end a token: each starts a new one, so C:\repo\a,C:\Windows\x checks both paths.
 _WIN_TAIL = r"""[^\s"'<>|*?;&(),=:]*"""
 
-_WIN_QUOTED_RE = re.compile(
+_WIN_QUOTED_RE = lazy_re(
     r"""(["'])((?:[A-Za-z]:[\\/]|\\\\|%[A-Za-z_]\w*%|~[\\/])[^"'\n]*?)\1"""
 )
 
@@ -194,38 +151,38 @@ _WIN_DRIVE_START = (
     r"(?:(?<![\w\\/.:~-])[-/][A-Za-z]{1,2}(?=[A-Za-z]:)|(?<![A-Za-z0-9_]))"
 )
 
-_WIN_FLAG_PREFIX_RE = re.compile(r"[-/][A-Za-z]{1,2}(?=[A-Za-z]:)")
+_WIN_FLAG_PREFIX_RE = lazy_re(r"[-/][A-Za-z]{1,2}(?=[A-Za-z]:)")
 
 # C:name or a bare D: resolves against that drive's own current directory: unknown target.
 # A letter right after - or / is an option (-o:, /C:"text"), not a drive.
-_WIN_DRIVE_REL_RE = re.compile(_WIN_DRIVE_START + r"(?<![-/])([A-Za-z]):(?![\\/:])(" + _WIN_TAIL + r")")
+_WIN_DRIVE_REL_RE = lazy_re(_WIN_DRIVE_START + r"(?<![-/])([A-Za-z]):(?![\\/:])(" + _WIN_TAIL + r")")
 
-_WIN_ENV_REF_RE = re.compile(r"\$\{?env:", re.IGNORECASE)
+_WIN_ENV_REF_RE = lazy_re(r"\$\{?env:", re.IGNORECASE)
 
-_WIN_TOKEN_RE = re.compile(
+_WIN_TOKEN_RE = lazy_re(
     r"(?:" + _WIN_DRIVE_START + r"[A-Za-z]:[\\/]" + _WIN_TAIL
     + r"|(?<![\w\\/])\\\\(?:[?.]\\(?:[A-Za-z]:)?|[\w.$-]+\\[\w.$-])" + _WIN_TAIL
     + r"|(?<![\w%])%(?:~[A-Za-z0-9$]*|[A-Za-z_]\w*%)" + _WIN_TAIL
     + r"|(?<![\w~])~[\\/]" + _WIN_TAIL + r")"
 )
 
-_WIN_QUOTED_DOTDOT_RE = re.compile(r"""(["'])([^"'\n]*\.\.[^"'\n]*)\1""")
+_WIN_QUOTED_DOTDOT_RE = lazy_re(r"""(["'])([^"'\n]*\.\.[^"'\n]*)\1""")
 
 # \Windows\x: rooted on the current drive. Unquoted only, so findstr "\.py" is left alone.
-_WIN_ROOTED_RE = re.compile(r"""(?:^|[\s>=<(])(\\(?!\\)[^\s"'<>|*?;&(),=:]+)""")
+_WIN_ROOTED_RE = lazy_re(r"""(?:^|[\s>=<(])(\\(?!\\)[^\s"'<>|*?;&(),=:]+)""")
 
 # "\Windows\win.ini": a quoted rooted token whose segments all look like file names is a path.
 # A regex-looking string ("\.py", "\d+", "\s*x", "\.py$") has a metacharacter or a first
 # segment starting with "." and is left alone. Ambiguous strings such as "\w\d" look like
 # file names and may be denied: a false deny is the safe direction.
-_WIN_QUOTED_ROOTED_RE = re.compile(
+_WIN_QUOTED_ROOTED_RE = lazy_re(
     r"""(["'])(\\(?!\\)(?:[A-Za-z0-9_~@#-][A-Za-z0-9_ .~@#-]*)(?:\\[A-Za-z0-9_~@#-][A-Za-z0-9_ .~@#-]*)*)\1"""
 )
 
 # cmd accepts cd..\x: letters glued to a leading ..
-_WIN_GLUED_DOTDOT_RE = re.compile(r"^[A-Za-z]+(?=\.\.)")
+_WIN_GLUED_DOTDOT_RE = lazy_re(r"^[A-Za-z]+(?=\.\.)")
 
-_WIN_DOTDOT_RE = re.compile(r"""(?:^|[\s=:"'(])([A-Za-z0-9._\-/\\]*\.\.[A-Za-z0-9._\-/\\]*)""")
+_WIN_DOTDOT_RE = lazy_re(r"""(?:^|[\s=:"'(])([A-Za-z0-9._\-/\\]*\.\.[A-Za-z0-9._\-/\\]*)""")
 
 _WIN_KNOWN_ENV = {
     "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "HOMEPATH", "HOMEDRIVE",
@@ -369,7 +326,7 @@ def _check_windows_paths(command: str, cwd: str, roots: List[Path]) -> Tuple[boo
         return False, "PowerShell $env: reference has an unknown value", command
 
     def take(m: "re.Match[str]") -> str:
-        if m.re is _WIN_TOKEN_RE:
+        if m.re is _WIN_TOKEN_RE.compiled():
             tokens.append(_WIN_FLAG_PREFIX_RE.sub("", m.group(0), count=1))
         else:
             tokens.append(m.group(2))
@@ -491,7 +448,7 @@ _SCOUT_ANY_GLOB_COMMANDS = {
 }
 
 _SCOUT_ENV_PREFIXES = {"LC_ALL", "LANG", "TZ", "NO_COLOR"}
-_SCOUT_ENV_VALUE_RE = re.compile(r"^[A-Za-z0-9_./:+-]*$")
+_SCOUT_ENV_VALUE_RE = lazy_re(r"^[A-Za-z0-9_./:+-]*$")
 
 # System inspection. The first non-flag word of systemctl must be one of these; no word means list-units.
 SCOUT_SYSTEMCTL_SUBCOMMANDS = {
@@ -499,7 +456,7 @@ SCOUT_SYSTEMCTL_SUBCOMMANDS = {
     "list-units", "list-unit-files", "list-timers", "list-sockets", "list-jobs", "list-dependencies",
 }
 # An allowlist, with values attached by =: a spaced value (-t status stop) would read as the subcommand.
-_SCOUT_SYSTEMCTL_FLAG_RE = re.compile(
+_SCOUT_SYSTEMCTL_FLAG_RE = lazy_re(
     r"^(?:--failed|--no-pager|--no-legend|--user|--system|--all|-a|--full|-l|--plain|--value|--quiet|-q|"
     r"--reverse|--before|--after|-n[0-9]+|--lines=[0-9]+|"
     r"--(?:type|state|property|output|legend)=[A-Za-z0-9_.,:-]*)$"
@@ -528,7 +485,7 @@ _SCOUT_GIT_TAG_LEAD = {"-i", "--ignore-case"}
 # Full spelling only (no --merge, no --merged=REV), the option is the last or second to last word, and REV is a
 # single plain word: no leading -, glob, $, backtick, % or brace.
 _SCOUT_GIT_BRANCH_REV_OPTIONS = ("--merged", "--contains")
-_SCOUT_GIT_BRANCH_REV_RE = re.compile(r"^[A-Za-z0-9_./@^~][A-Za-z0-9_./@^~+-]*$")
+_SCOUT_GIT_BRANCH_REV_RE = lazy_re(r"^[A-Za-z0-9_./@^~][A-Za-z0-9_./@^~+-]*$")
 # The only --no-* words a listing may carry: --no-list cancels the list mode, and --no-l is an abbreviation.
 _SCOUT_GIT_LIST_NEGATIONS = {"--no-merged", "--no-contains", "--no-color", "--no-column", "--no-abbrev"}
 _SCOUT_GIT_REMOTE_FLAGS = {"-v", "--verbose", "--all", "--push"}
@@ -605,8 +562,8 @@ _SCOUT_SCAN_WORD_CHARS = frozenset(
 )
 _SCOUT_SCAN_GLOB_CHARS = frozenset("*?[]")
 _SCOUT_SCAN_DQ_ESCAPES = frozenset('"\\$`')
-_SCOUT_CONTROL_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
-_SCOUT_HARMLESS_REDIRECT_RE = re.compile(r"(?:[12]?>[ \t]*/dev/null|2>&1)(?=[ \t\n;|&]|\Z)")
+_SCOUT_CONTROL_RE = lazy_re(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+_SCOUT_HARMLESS_REDIRECT_RE = lazy_re(r"(?:[12]?>[ \t]*/dev/null|2>&1)(?=[ \t\n;|&]|\Z)")
 _SCOUT_QUOTE_HINT = "use single quotes for a literal"
 
 
@@ -946,7 +903,7 @@ def _scout_simple_command_denied(words: List[_ScoutWord], strict_windows: bool) 
 
 # Codex on Windows may run PowerShell or cmd, where quotes and backslashes differ from POSIX
 # ('a&b' is not a quote on cmd, \" is not an escape on PowerShell). Nothing that differs is accepted.
-_SCOUT_STRICT_WINDOWS_RE = re.compile(r"^[A-Za-z0-9_./:=+| \t-]+$")
+_SCOUT_STRICT_WINDOWS_RE = lazy_re(r"^[A-Za-z0-9_./:=+| \t-]+$")
 
 
 def scout_command_is_read_only(command: str, strict_windows: bool = False) -> Tuple[bool, str]:
@@ -975,22 +932,22 @@ def scout_command_is_read_only(command: str, strict_windows: bool = False) -> Tu
 
 # A conservative word check, not a shell parser: a directory change is any word cd, pushd, chdir or popd
 # (quoted, escaped, inside sh -c or a backtick, or os.chdir) and the options -C, --directory and --chdir.
-_CHANGES_DIR_RE = re.compile(
+_CHANGES_DIR_RE = lazy_re(
     r"(?<![\w.-])(?:cd|pushd)(?![\w.-])"
     r"|(?<![\w-])(?:chdir|popd)(?![\w-])"
     r"|(?:^|\s)(?:-C|--directory|--chdir|--cwd)(?![\w-])"
 )
-_CD_WORD_RE = re.compile(r"(?<![\w.-])(?:cd|pushd|chdir)(?![\w.-])")
-_POPD_RE = re.compile(r"(?<![\w-])popd(?![\w-])")
-_WIN_CHDIR_RE = re.compile(r"(?<![\w.-])(?:cd|chdir|pushd|set-location|sl)(?![\w-])", re.I)
+_CD_WORD_RE = lazy_re(r"(?<![\w.-])(?:cd|pushd|chdir)(?![\w.-])")
+_POPD_RE = lazy_re(r"(?<![\w-])popd(?![\w-])")
+_WIN_CHDIR_RE = lazy_re(r"(?<![\w.-])(?:cd|chdir|pushd|set-location|sl)(?![\w-])", re.I)
 # The target of the directory change itself is judged by _check_windows_paths from the real cwd; what
 # follows a change is read from a cwd that has moved, so only a .. segment outside the target counts.
-_WIN_CHDIR_TARGET_RE = re.compile(
+_WIN_CHDIR_TARGET_RE = lazy_re(
     r"(?<![\w.-])(?:cd|chdir|pushd|set-location|sl)(?![\w-])(?:\s+/d)?(?:\s*(?:\"[^\"]*\"|'[^']*'|[^\s;&|]+))?", re.I
 )
-_WIN_CD_PARENT_RE = re.compile(r"(?<![\w.-])(?:cd|chdir|pushd|set-location|sl)(?:\s+/d)?\s+[\"']?\.\.", re.I)
-_DASH_C_PARENT_RE = re.compile(r"(?:^|\s)(?:-C|--directory|--chdir|--cwd)(?:\s+|=)[\"']?\S*\.\.")
-_WIN_DOTDOT_SEGMENT_RE = re.compile(r"(?:^|[\\/\s\"'=:(,])\.\.[\\/]|[\\/]\.\.(?:[\\/\s\"')]|$)")
+_WIN_CD_PARENT_RE = lazy_re(r"(?<![\w.-])(?:cd|chdir|pushd|set-location|sl)(?:\s+/d)?\s+[\"']?\.\.", re.I)
+_DASH_C_PARENT_RE = lazy_re(r"(?:^|\s)(?:-C|--directory|--chdir|--cwd)(?:\s+|=)[\"']?\S*\.\.")
+_WIN_DOTDOT_SEGMENT_RE = lazy_re(r"(?:^|[\\/\s\"'=:(,])\.\.[\\/]|[\\/]\.\.(?:[\\/\s\"')]|$)")
 # Reasons that start with this come from a guess about the command text, not from a path that was seen to
 # escape. Codex turns "ask" into a denial, so for Codex these give no opinion instead.
 HEURISTIC_REFUSAL_PREFIX = "cannot verify the working directory: "
@@ -1067,13 +1024,13 @@ def command_stays_in_workspace(command: str, cwd: str, roots: List[Path]) -> Tup
     return True, ""
 
 
-_HEREDOC_RE = re.compile(r"<<(-?)[ \t]*(?:'([^'\n]+)'|\"([^\"\n]+)\"|([A-Za-z_][A-Za-z0-9_]*))")
+_HEREDOC_RE = lazy_re(r"<<(-?)[ \t]*(?:'([^'\n]+)'|\"([^\"\n]+)\"|([A-Za-z_][A-Za-z0-9_]*))")
 
 
-_ASSIGN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
+_ASSIGN_RE = lazy_re(r"^[A-Za-z_][A-Za-z0-9_]*=")
 
 
-_REDIRECT_RE = re.compile(r"^[0-9&]*[<>]")
+_REDIRECT_RE = lazy_re(r"^[0-9&]*[<>]")
 
 
 # `codex exec` options that take a separate value, so that value is not the prompt.

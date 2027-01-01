@@ -308,11 +308,9 @@ from mitosis_hook.state import (  # noqa: F401,E402
 )
 from mitosis_hook.guards import (  # noqa: F401,E402
     ABS_PATH_TOKEN_RE,
-    AGENT_CALL_RE,
     DOTDOT_TOKEN_RE,
     ESCALATION_RE,
     FORCE_PUSH_RE,
-    MODEL_KWARG_RE,
     PATH_ARG_KEYS,
     PATH_LIST_ARG_KEYS,
     PIPE_TO_SHELL_RE,
@@ -329,7 +327,6 @@ from mitosis_hook.guards import (  # noqa: F401,E402
     _HEREDOC_RE,
     _REDIRECT_RE,
     _SCOUT_HARMLESS_REDIRECT_RE,
-    _agent_call_bodies,
     _codex_nonposix_shell_reachable,
     _extract_apply_patch_files,
     _iter_strings,
@@ -341,7 +338,6 @@ from mitosis_hook.guards import (  # noqa: F401,E402
     allowed_roots,
     command_stays_in_workspace,
     scout_command_is_read_only,
-    workflow_model_violations,
 )
 from mitosis_hook.platforms.claude import (  # noqa: F401,E402
     CLAUDE_AGENT_ID_RE,

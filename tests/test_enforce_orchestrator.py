@@ -414,7 +414,7 @@ class TestRunWorkflowAndDefine(HookBase):
         script = 'r = await agent("scan modules")\nw = await agent("fix", model="flash")'
         res = eo.handle_pre_tool_use(self.tool("run_workflow", {"script": script}))
         self.assertEqual(res["decision"], "deny")
-        self.assertIn("#1", res["reason"])
+        self.assertIn("line 1", res["reason"])
 
     def test_workflow_with_inherit_denied_and_valid_allowed(self):
         bad = 'agent("x", model="inherit")'
