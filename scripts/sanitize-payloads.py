@@ -54,7 +54,7 @@ EVENT_TO_MODE = {
 }
 
 ID_KEYS = frozenset((
-    "session_id", "conversationId", "turn_id", "thread_id", "thread-id", "tool_use_id", "agent_id", "agentId",
+    "session_id", "conversationId", "rootConversationId", "turn_id", "thread_id", "thread-id", "tool_use_id", "agent_id", "agentId",
     "prompt_id", "id", "call_id", "turn-id", "task_name", "harnessSectionHash", "parent_tool_use_id",
 ))
 PATH_KEYS = frozenset((
