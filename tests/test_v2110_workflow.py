@@ -66,6 +66,10 @@ class TestAgyScriptCheck(unittest.TestCase):
             'await agent("x", **options)',
             'async def run(scope):\n    await scope.agent("x")',
             'await parallel(items, agent)',
+            'await pipeline(items, lambda x: x, agent)',
+            'M: str = "pro"\nawait agent("x", model=M)',
+            'A, B = "pro", "flash"\nawait agent("x", model=A)',
+            'await agent("x", model=(M := "pro"))',
             'await agent("x" role=',  # not parseable: text fallback
         ):
             with self.subTest(script):
@@ -108,10 +112,16 @@ class TestAgyRunWorkflow(Base):
         self.assertEqual(self.call(ScriptPath="sub/bad.py")["decision"], "deny")
 
     def test_saved_workflow_is_named_but_not_blocked(self):
-        self.write("lib/workflow.json", "{}")
-        res = self.call(ScriptPath=str(self.write("lib/main.py", BAD)))
+        self.write("workflows/lib/workflow.json", '{"name": "lib"}')
+        res = self.call(ScriptPath=str(self.write("workflows/lib/main.py", BAD)))
         self.assertEqual(res["decision"], "allow")
         self.assertIn("saved workflow", res["reason"])
+
+    def test_an_unrelated_workflow_json_is_no_exemption(self):
+        self.write("workflow.json", "{}")
+        self.assertEqual(self.call(ScriptPath=str(self.write("wf.py", BAD)))["decision"], "deny")
+        self.write("workflows/x/workflow.json", "not json")
+        self.assertEqual(self.call(ScriptPath=str(self.write("workflows/x/wf.py", BAD)))["decision"], "deny")
 
     def test_unreadable_script_is_left_to_agy(self):
         self.assertEqual(self.call(ScriptPath=str(self.tmp / "missing.py")), {"decision": "allow"})
@@ -140,6 +150,15 @@ class TestAgyWorkflowAgent(Base):
     def test_no_orchestrator_messages_for_a_workflow_agent(self):
         self.assertEqual(eo.handle_session_start(self.payload("SessionStart", True)), {})
         self.assertEqual(eo.handle_pre_invocation(self.payload("PreInvocation", True, invocationNum=0)), {})
+
+    def test_a_workflow_agent_still_gets_failure_advice(self):
+        base = self.payload("PreInvocation", True)
+        eo.handle_pre_invocation(dict(base, invocationNum=0))
+        for _ in range(3):
+            eo.handle_post_tool_use(dict(base, hookEventName="PostToolUse", toolCall={"name": "run_command", "args": {"CommandLine": "make"}},
+                                         toolResult={"exitCode": 2, "error": "exit status 2"}, error="exit status 2"))
+        res = eo.handle_pre_invocation(dict(base, invocationNum=3))
+        self.assertIn("failed in a row", json.dumps(res))
 
     def test_the_primary_still_gets_them(self):
         self.assertIn("injectSteps", eo.handle_session_start(self.payload("SessionStart", False)))
@@ -174,6 +193,11 @@ class TestClaudeWorkflowAdvice(Base):
             ("agent('use model: x', {label: 'model: y'})", (1, 1)),
             ("agent(p, {agentType: 'mitosis-orchestrator:flash-worker'})", (0, 1)),
             ("agent(p, {agentType: 'Explore'})", (1, 1)),
+            ("agent(p, {agentType: 'my-haiku-agent'})", (0, 1)),
+            ("agent(p, {agentType: kind})", (0, 1)),
+            ("agent(p, {'model': 'haiku'})", (0, 1)),
+            ('agent(p, {"agentType": "x:flash-worker"})', (0, 1)),
+            ("agent('model', {label: 'model'})", (1, 1)),
             ("agent(p, opts)", (0, 1)),
             ("agent(p, {...opts})", (0, 1)),
             ("agent(p, {label, model})", (0, 1)),

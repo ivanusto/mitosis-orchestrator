@@ -297,9 +297,20 @@ def _turn_nudge_steps(payload: Dict[str, Any], state: Dict[str, Any]) -> List[Di
 def handle_pre_invocation(payload: Dict[str, Any]) -> Dict[str, Any]:
     # A subagent's own prompt (Codex sends UserPromptSubmit with agent_id) is
     # neither a new primary turn nor a primary model to check.
-    if payload.get("agent_id") or is_agy_child_conversation(payload):
+    if payload.get("agent_id"):
         return {}
     state = load_state(payload)
+    if is_agy_child_conversation(payload):
+        # A workflow agent: failure counting and its advice still apply, the primary's messages do not.
+        if payload.get("invocationNum", 0) == 0:
+            state["consecutive_failures"] = 0
+            state["fastpath_advised"] = []
+            state.pop("breaker_steps", None)
+        _breaker_scan_agy_transcript(payload, state)
+        _breaker_advise_agy(payload, state)
+        steps = [{"ephemeralMessage": text} for text in state.pop("fastpath_pending_advice", None) or []]
+        save_state(payload, state)
+        return {"injectSteps": steps} if steps else {}
     if is_codex_hook_payload(payload) and payload.get("cwd") and isinstance(payload["cwd"], str):
         # Codex reports a command's workdir as the PreToolUse cwd; the turn cwd is only seen here.
         state["codex_turn_cwd"] = payload["cwd"]

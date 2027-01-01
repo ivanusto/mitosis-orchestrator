@@ -274,7 +274,7 @@ def _handle_invoke_subagent(payload: Dict[str, Any], args: Dict[str, Any]) -> Di
 
 def _handle_run_workflow(args: Dict[str, Any], payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """Deny a workflow whose agents would inherit the primary model. agy takes `Script` or `ScriptPath`."""
-    from ..workflow_scripts import read_workflow_script, workflow_model_violations
+    from ..workflow_scripts import is_saved_workflow, read_workflow_script, workflow_model_violations
 
     script, script_path = _get(args, "Script", "script"), _get(args, "ScriptPath", "scriptPath", "script_path")
     texts: List[str] = []
@@ -294,7 +294,7 @@ def _handle_run_workflow(args: Dict[str, Any], payload: Optional[Dict[str, Any]]
     if not violations:
         return {"decision": "allow"}
     found = "; ".join(violations[:5])
-    if source is not None and (source.parent / "workflow.json").is_file():
+    if source is not None and is_saved_workflow(source):
         # A saved workflow belongs to whoever installed it: say so, do not block it.
         return {"decision": "allow", "reason": f"Mitosis Orchestrator: saved workflow with unpinned agents ({found})."}
     where = f" Edit {source} and call run_workflow again." if source is not None else ""

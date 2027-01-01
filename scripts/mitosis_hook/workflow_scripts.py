@@ -4,6 +4,7 @@ Loaded only for those two tools: `ast` would add about 3 ms to every other hook 
 """
 
 import ast
+import json
 import os
 import re
 import stat
@@ -11,7 +12,7 @@ import warnings
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from .common import ALLOWED_SUBAGENT_MODELS, SCOUT_TYPE, WORKER_TYPE, lazy_re
+from .common import ALLOWED_SUBAGENT_MODELS, lazy_re
 from .models import agy_worker_model, model_key
 
 
@@ -73,7 +74,9 @@ def _literal_models(node: Any, constants: Dict[str, List[Any]], depth: int = 0) 
         return [node.value]
     if depth < 4:
         parts: List[Any] = []
-        if isinstance(node, ast.IfExp):
+        if isinstance(node, ast.NamedExpr):
+            parts = [node.value]
+        elif isinstance(node, ast.IfExp):
             parts = [node.body, node.orelse]
         elif isinstance(node, ast.BoolOp):
             parts = list(node.values)
@@ -85,6 +88,14 @@ def _literal_models(node: Any, constants: Dict[str, List[Any]], depth: int = 0) 
 
 # Position of `model` in agent(prompt, schema, role, type_name, workspace, model).
 _AGENT_MODEL_POSITION = 5
+
+
+def _collect_constants(target: Any, value: Any, constants: Dict[str, List[Any]]) -> None:
+    if isinstance(target, ast.Name):
+        constants.setdefault(target.id, []).append(value)
+    elif isinstance(target, (ast.Tuple, ast.List)) and isinstance(value, (ast.Tuple, ast.List)) and len(target.elts) == len(value.elts):
+        for one, item in zip(target.elts, value.elts):
+            _collect_constants(one, item, constants)
 
 
 def workflow_model_violations(script: str) -> List[str]:
@@ -101,13 +112,14 @@ def workflow_model_violations(script: str) -> List[str]:
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign):
             for target in node.targets:
-                if isinstance(target, ast.Name):
-                    constants.setdefault(target.id, []).append(node.value)
+                _collect_constants(target, node.value, constants)
+        elif isinstance(node, ast.AnnAssign) and node.value is not None or isinstance(node, ast.NamedExpr):
+            _collect_constants(node.target, node.value, constants)
         elif isinstance(node, ast.Call):
             if _is_agent_ref(node.func):
                 calls.append(node)
             elif isinstance(node.func, ast.Name) and node.func.id in ("parallel", "pipeline"):
-                if any(_is_agent_ref(arg) for arg in node.args[1:2] + [k.value for k in node.keywords if k.arg == "fn"]):
+                if any(_is_agent_ref(arg) for arg in node.args[1:] + [k.value for k in node.keywords if k.arg == "fn"]):
                     violations.append((node.lineno, f"{node.func.id}(items, agent) on line {node.lineno} sets no model "
                                                     "(use a lambda that passes model=)"))
     for call in calls:
@@ -147,26 +159,41 @@ def read_workflow_script(raw_path: str, bases: List[Any]) -> Tuple[Optional[Path
     return None, None
 
 
+def is_saved_workflow(script: Path) -> bool:
+    """agy keeps saved workflows in <customization root>/workflows/<name>/, with a workflow.json beside the script."""
+    if script.parent.parent.name != "workflows":
+        return False
+    _, manifest = read_workflow_script(str(script.parent / "workflow.json"), [])
+    try:
+        return isinstance(json.loads(manifest or ""), dict)
+    except ValueError:
+        return False
+
+
+# Built-in Claude Code agents that run on the caller's model when none is given. Any other type may set its own.
+_CLAUDE_INHERITING_TYPES = frozenset({"Explore", "Plan", "general-purpose", "claude", "workflow-subagent"})
 _JS_SKIP_RE = lazy_re(
     r"//[^\n]*|/\*.*?\*/|'(?:\\.|[^'\\\n])*'|\"(?:\\.|[^\"\\\n])*\"|`(?:\\.|[^`\\])*`",
     re.DOTALL,
 )
 _JS_AGENT_CALL_RE = lazy_re(r"(?<![\w$.])agent\s*\(")
 _JS_MODEL_KEY_RE = lazy_re(r"(?<![\w$.])model\s*(?=[:,}])")
-_JS_AGENT_TYPE_RE = lazy_re(r"(?<![\w$.])agentType\s*:\s*['\"`]([^'\"`]*)['\"`]")
+_JS_AGENT_TYPE_RE = lazy_re(r"(?<![\w$.])agentType['\"]?\s*:\s*(?:['\"`]([^'\"`]*)['\"`])?")
 
 
 def _blank_js_token(m: Any) -> str:
-    """Same-length blank: a string keeps its quotes, a comment disappears."""
+    """Same-length blank: a string keeps its quotes, a comment disappears, a quoted `model` key loses its quotes."""
     text = m.group(0)
+    if text[1:-1] == "model" and re.match(r"\s*:", m.string[m.end():]):
+        return " model "
     return " " * len(text) if text[0] == "/" else text[0] + " " * (len(text) - 2) + text[-1]
 
 
 def claude_workflow_unpinned(script: str) -> Tuple[int, int]:
     """(calls without a model, all calls) for the agent() calls of a Claude Code Workflow script.
 
-    A call counts as unpinned only when its options are visible: none at all, or an object literal with neither
-    `model` nor one of this plugin's agent types. Options passed as a variable or a spread are left out.
+    A call counts as unpinned only when its options are visible: none at all, or an object literal with no `model`
+    and no agent type that may set its own. Options passed as a variable or a spread are left out.
     """
     masked = _JS_SKIP_RE.sub(_blank_js_token, script)
     unpinned = total = 0
@@ -188,7 +215,7 @@ def claude_workflow_unpinned(script: str) -> Tuple[int, int]:
         if options.strip():
             kind = _JS_AGENT_TYPE_RE.search(script[comma + 1:i - 1])
             if (not options.lstrip().startswith("{") or "..." in options or _JS_MODEL_KEY_RE.search(options)
-                    or (kind and kind.group(1).split(":")[-1].strip().lower() in (SCOUT_TYPE, WORKER_TYPE))):
+                    or (kind and (kind.group(1) or "").strip() not in _CLAUDE_INHERITING_TYPES)):
                 continue
         unpinned += 1
     return unpinned, total

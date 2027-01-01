@@ -513,9 +513,9 @@ _CJK_LET_TOGGLE_RE = lazy_re(
     r"[讓让使][^。？?！!，,；;\n]{1,20}?(?:打開|打开|開啟|开启|關閉|关闭|啟用|启用|停用|禁用|變成|变成)")
 # Work on a system that changes no file of the repo: 重新部署, 部署到 staging, 實際重現給我看.
 _CJK_OPERATE_RE = lazy_re(
-    r"(?:重新部署|部署(?:到|至|一遍|一次|一下)|(?:實際|实际|動手|动手|親自|亲自)\s*(?:重現|重现|復現|复现)|"
-    r"[讓让使][^。？?！!，,；;\n]{1,20}?(?:轉綠|转绿|變綠|变绿|恢復正常|恢复正常))"
-    r"(?!\s*(?:的|了|過|过|時|时|後|后|之後|之后|流程|步驟|步骤|腳本|脚本|紀錄|记录))")
+    r"(?:重新部署|重啟|重启|重新啟動|重新启动|部署(?:到|至|一遍|一次|一下)|(?:實際|实际|動手|动手|親自|亲自)\s*(?:重現|重现|復現|复现)|"
+    r"(?:[讓让]|使(?!用))[^。？?！!，,；;\n]{1,20}?(?:轉綠|转绿|變綠|变绿|恢復正常|恢复正常))"
+    r"(?!\s*(?:的|了|過|过|時|时|後|后|之後|之后|流程|步驟|步骤|腳本|脚本|紀錄|记录|次數|次数|策略|機制|机制))")
 _CJK_TOGGLE_OPEN_RE = lazy_re(
     r"(?:^|[。！；\n，,])\s*(?:(?:先|再|然後|然后|並|并|順便|顺便)\s*)*(?:關閉|关闭|啟用|启用|停用|禁用)(?!的|狀態|状态|後|后|時|时)")
 
@@ -541,14 +541,25 @@ _CJK_RESULT_MOVE_RE = lazy_re(
 _CJK_BARE_SET_RE = lazy_re(r"(?<![被已曾會会能可有])[改換换]\s*(?:成|為|为|到)?\s*(?:\d[\w.]*|`[^`\n]+`|[A-Za-z_][\w.-]*[_./][\w./-]*)")
 
 
+_CJK_LEADS_RE = lazy_re(
+    r"^\W*(?:(?:請|请|幫我|帮我|幫忙|帮忙|麻煩你?|麻烦你?|先|你|可以|能不能|去|在[^，,。]{1,20}?(?:裡|里|中|內|内))\s*)*")
+
+
+def _cjk_clause_reads(before: str) -> bool:
+    """The clause opens with a looking verb (courtesy words skipped) and no second verb is joined to it."""
+    rest = _CJK_LEADS_RE.sub("", before, count=1)
+    return bool(_CJK_READ_ANY_RE.match(rest)) and not re.search(r"[後后並并再]", rest)
+
+
 def _find_cjk_operations(text: str) -> List[Tuple[int, str]]:
     """_CJK_OPERATE_RE outside a question, a negation and a description ("哪個腳本負責重新部署", "不必實際重現")."""
     found: List[Tuple[int, str]] = []
     for m in _CJK_OPERATE_RE.finditer(text):
         before = re.split(r"[。？?！!，,；;\n]", text[:m.start()])[-1]
         after = re.split(r"[。？?！!，,；;\n]", text[m.end():])[0]
-        if (_QUESTION_CJK_RE.search(before + after) or (_CJK_READ_ANY_RE.match(before.strip()) and not re.search(r"[後后並并再]", before)) or CJK_NEGATED_FRAME_RE.search(before)
-                or _CJK_PASSIVE_BEFORE_RE.search(before) or re.search(r"上次|之前|已經|已经|曾", before) or re.search(r"的\s*(?:步驟|步骤|流程|腳本|脚本|紀錄|记录|設定|设定)", after)):
+        if (_QUESTION_CJK_RE.search(before + after) or _cjk_clause_reads(before) or CJK_NEGATED_FRAME_RE.search(before)
+                or _CJK_PASSIVE_BEFORE_RE.search(before) or re.search(r"上次|之前|已經|已经|曾", before)
+                or re.search(r"的\s*(?:步驟|步骤|流程|腳本|脚本|紀錄|记录|設定|设定|原因|問題|问题)|^\s*(?:失敗|失败|錯誤|错误|成功|紀錄|记录)", after)):
             continue
         found.append((m.start(), m.group(0)))
     return found
@@ -802,8 +813,9 @@ _QUESTION_HEDGE_RE = lazy_re(
 _QUESTION_CJK_HEDGE_RE = lazy_re(r"不確定|不确定|不知道|想知道|好奇")
 # Restriction phrases: "不用重現", "別跑", "不必實際執行", "不需要改".
 _CJK_RESTRICT = r"(?:不用|不必|不需要|別|别)\s*(?:實際|实际)?(?:重現|重现|執行|执行|跑|改|修)"
-# "不要修改", "請勿更動", "別碰": a ban on editing. The verbs are listed so that "別忘了更新" stays an action.
-_CJK_EDIT_BAN = (r"(?:不要|別|别|請勿|请勿|切勿|勿|不用|不必|不需要|不需|不可以|不可|不能|不得|不准|禁止|無須|无须|毋須)\s*"
+# "不要修改", "請勿更動", "別碰": a ban on editing. The verbs are listed so that "別忘了更新" stays an action, and
+# 不能/不可以 are left out because a bug report uses them ("登入後不能編輯任何檔案").
+_CJK_EDIT_BAN = (r"(?:不要|別|别|請勿|请勿|切勿|勿|不用|不必|不需要|不需|不得|不准|禁止|無須|无须|毋須)\s*"
                  r"(?:再|去|動手|动手|直接|實際|实际|擅自|隨便|随便)?\s*"
                  r"(?:修改|更改|改動|改动|更動|更动|變更|变更|編輯|编辑|寫入|写入|改|動到|动到|動|动|碰)")
 _TRAILING_READONLY_RE = lazy_re(
@@ -1108,8 +1120,9 @@ _SCOPE_LIMIT_AFTER_RE = lazy_re(
     re.IGNORECASE,
 )
 _SCOPE_LIMIT_BEFORE_RE = lazy_re(
-    r"(?:(?:其他|其它|其餘|其余|別的|别的|剩下|除了|除此|以外|之外|只改|只動|只动|只修改)[^。；;！!？?\n]*|"
-    r"\b(?:except|apart from|other than|besides)\b[^.;!?\n]*)$",
+    r"(?:(?:其他|其它|其餘|其余|別的|别的|剩下|以外|之外)(?:的)?(?:地方|部分|東西|东西|檔案|档案|文件|程式碼|代码)?\s*[，,]?\s*(?:都|也|一律|請|请|就)?\s*|"
+    r"(?:^|[。，,；;！!？?\n])\s*(?:請|请)?\s*(?:除了|只改|只動|只动|只修改)[^。；;！!？?\n，,]*[，,]?\s*(?:都|也|一律|請|请|就)?\s*|"
+    r"(?:^|[.,;!?\n])\s*(?:except|apart from|other than|besides)\b[^.;!?\n]*)$",
     re.IGNORECASE,
 )
 
@@ -1572,6 +1585,16 @@ def _apply_judge(decision: Decision, prompt: str, scout_typed: bool, worker_type
                     f"{decision.reason}; judge chose {tier} ({confidence:.2f})")
 
 
+def _mutations_are_looked_up(text: str) -> bool:
+    """Every edit word sits in a clause that asks or looks something up ("查哪個 commit 修好了登入錯誤")."""
+    for offset, phrase in find_mutations(text):
+        before = re.split(r"[。？?！!，,；;\n]", text[:offset])[-1]
+        clause = before + re.split(r"[。？?！!，,；;\n]", text[offset:])[0]
+        if not (_cjk_clause_reads(clause) or _QUESTION_CJK_RE.search(clause) or _is_question_clause(clause.strip(), "")):
+            return False
+    return True
+
+
 def _read_only_has_last_word(text: str, rule: str) -> bool:
     """True when the prompt declares itself read-only and no change request follows.
 
@@ -1582,6 +1605,8 @@ def _read_only_has_last_word(text: str, rule: str) -> bool:
     declarations = list(READ_ONLY_RE.finditer(text))
     if not declarations:
         return False
+    if READ_ONLY_EVIDENCE_RE.search(text) is None and not _mutations_are_looked_up(text):
+        return False  # "更新 README 的安裝說明，不要動程式碼": the ban protects one thing, the edit is the task
     if rule != "mutation":
         return True
     last = declarations[-1].end()
