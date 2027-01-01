@@ -304,7 +304,7 @@ class TestRoutingHoldoutV10(unittest.TestCase):
             self.assertGreaterEqual(len(cases) - len(misses), floor, report(f"routing_holdout_v10 {name}", cases, matrix, misses))
 
 class TestRoutingHoldoutV11(unittest.TestCase):
-    """Sealed in commit 48baa6e (sha256 277779e7...d86457) before any 2.11 rule change, same layout as v10. Scored once per
+    """Sealed in commit bf03881 (sha256 277779e7...d86457) before any 2.11 rule change, same layout as v10. Scored once per
     version in separate processes on 2027-01-01: standard 2.10.3 56/80, 23 cost, 1 dangerous and 2.11.0 57/80, 22 cost,
     1 dangerous. Explore 24/40, 14 cost, 2 dangerous for both. Not strictly blind: one author saw this round's goal and one
     example (ex11-zh-12, missed by both). Nothing was tuned on it. The next routing round writes v12 first."""

@@ -272,7 +272,7 @@ Codex 0.163（multi-agent v2）在 hook payload 裡把代理工具命名為 `col
 | `PreToolUse` · `spawn_agent` / `codex exec`（Codex） | 依提示詞分類，將子代理綁定到 `gpt-6-luna`（偵察）或 `gpt-6.1-terra`（執行）。Codex 不讓 hook 讀訊息時（0.163 傳的是加密字串），改依呼叫指定的 `agent_type` 決定，訊息原樣保留；沒指定角色的呼叫一律綁到 `worker`。 |
 | `PreToolUse` · `send_message`（agy / Codex）· `SendMessage`（Claude Code）· `followup_task`（Codex） | 攔截對偵察子代理發送程式碼修改或超過 3 個編號步驟的追加指令；Codex 的 `followup_task` 另外比照新任務分類。Claude Code 端的收件者以 `PostToolUse` / `SubagentStop` 配對到的 agent id 辨識，Codex 端以 `spawn_agent` 時登記的 `task_name` 辨識。hook 讀不到內容的 Codex 追加指令，送給偵察子代理一律拒絕，請改開新的 explorer 或交給 worker。 |
 | `PreToolUse` · 偵察子代理自己的工具（Claude Code / Codex） | `flash-lite-scout` 與 Codex `explorer` 不論提示詞怎麼寫，都不能用 `Write` / `Edit` / `apply_patch`，shell 指令也要通過唯讀白名單。這項檢查讀的是指令文字，讀不準就拒絕，並不是沙盒（見 [SECURITY.md](./SECURITY.md)）。 |
-| `PreToolUse` · `run_workflow`（agy） | 攔截 `agent(...)` 沒有指定執行或偵察模型的工作流程腳本。內嵌的 `Script` 與 `ScriptPath` 檔案（一般檔案，上限 1 MiB）都會解析。已儲存的工作流程（腳本旁有 `workflow.json`）只附說明、不攔截。工作流程啟動的代理會自行觸發 hook，視為子代理而非主核。`/swarm` 不在涵蓋範圍：只有使用者能啟動，且設計上就是沿用主核模型。 |
+| `PreToolUse` · `run_workflow`（agy） | 攔截 `agent(...)` 沒有指定執行或偵察模型的工作流程腳本。內嵌的 `Script` 與 `ScriptPath` 檔案（一般檔案，上限 1 MiB）都會解析。已儲存的工作流程（`workflows/<名稱>/` 內有 `workflow.json`）只附說明、不攔截。工作流程啟動的代理會自行觸發 hook，視為子代理而非主核。`/swarm` 不在涵蓋範圍：只有使用者能啟動，且設計上就是沿用主核模型。 |
 | `PreToolUse` · `Workflow`（Claude Code） | 腳本中的 `agent()` 沒有指定 `model` 時會以主核模型執行，hook 會附上一則提示。不攔截、不改寫，也不代答權限提示。`CLAUDE_MITOSIS_WORKFLOW_ADVICE=0` 可關閉。 |
 | `PreToolUse` · `define_subagent` | 強制 `enable_subagent_tools=false`，防止子代理無限巢狀衍生。 |
 | `PreToolUse` · **情境整潔守衛 (Context Hygiene)** | 攔截主代理直接讀取超過 16 KiB 的 `.log` 或 `transcript.jsonl` 原始大檔（小檔放行），改由偵察子代理切片摘要。 |
@@ -377,7 +377,7 @@ v8（sha256 `f9824228436592160454357236a858da84cc9a4289879d159695ce5786470d51`�
 
 v9（80 個提示詞，於 commit 4ec78be 封存）每個版本以獨立程序各評分一次：2.3.0 為 74/80，6 筆成本誤差，0 筆危險；2.4.0 候選版為 74/80，6 筆成本誤差，0 筆危險，且是同樣六筆誤判。2.4 的路由修正並未提升盲測分數。v9 已評分過，不再是盲測（`tests/test_routing_eval.py` 把它留作回歸測試），所以再下一輪先寫了 v10。
 
-v11（120 個提示詞，於 2.11 任何規則改動前以 commit 48baa6e 封存）每個版本以獨立程序各評分一次。標準題：2.10.3 為 56/80，23 筆成本誤差，1 筆危險；2.11.0 為 57/80，22 筆成本誤差，1 筆危險。內建 Explore：兩版都是 24/40，14 筆成本誤差，2 筆送到偵察者。這次並非嚴格盲測：第二位出題者看過本輪目標的簡短說明與一個例子（`ex11-zh-12`，兩版都答錯，所以扣除與否不影響比較）。也就是說，2.11 的路由改動修好了它鎖定的說法，但盲測分數幾乎沒有變化。剩下的誤判多半是背景提到改寫、但改寫由別人負責的查詢。下一輪路由調整會先寫 v12。
+v11（120 個提示詞，於 2.11 任何規則改動前以 commit bf03881 封存）每個版本以獨立程序各評分一次。標準題：2.10.3 為 56/80，23 筆成本誤差，1 筆危險；2.11.0 為 57/80，22 筆成本誤差，1 筆危險。內建 Explore：兩版都是 24/40，14 筆成本誤差，2 筆送到偵察者。這次並非嚴格盲測：第二位出題者看過本輪目標的簡短說明與一個例子（`ex11-zh-12`，兩版都答錯，所以扣除與否不影響比較）。也就是說，2.11 的路由改動修好了它鎖定的說法，但盲測分數幾乎沒有變化。剩下的誤判多半是背景提到改寫、但改寫由別人負責的查詢。下一輪路由調整會先寫 v12。
 
 **2.1 路由新增項目。**
 - 只是詢問「哪個指令會執行某事」的執行用語視為主題；若仍殘留「並執行它」之類的要求，仍會升級。

@@ -10,9 +10,9 @@ Workflow scripts are checked on agy and noted on Claude Code, hook calls are fas
 - Claude Code `Workflow`: when `agent()` calls in the script set no `model`, they run on the primary model, and the hook adds a note that says how many. It never blocks, rewrites or answers the permission prompt. `CLAUDE_MITOSIS_WORKFLOW_ADVICE=0` turns it off. Dynamic options (`agent(p, opts)`) and resumed runs are left alone.
 
 ### Fixed
-- **agy `run_workflow` with `ScriptPath` was never checked.** agy recommends writing the script to a file, and an unpinned agent in such a file ran on the primary model (seen on 1.6.7). The file is now read and checked like an inline script. A saved workflow (`workflow.json` beside it) gets a note and is not blocked.
+- **agy `run_workflow` with `ScriptPath` was never checked.** agy recommends writing the script to a file, and an unpinned agent in such a file ran on the primary model (seen on 1.6.7). The file is now read and checked like an inline script. A saved workflow (`workflows/<name>/` with a `workflow.json`) gets a note and is not blocked.
 - The script check parses Python instead of counting brackets. `agent("fix 1) the bug", model="flash")` is no longer blocked, and a prompt that merely contains `model='flash'` no longer passes as pinned.
-- Agents started by an agy workflow run the plugin's hooks themselves and were treated as the primary: they got the frontier-model warning and the delegation policy, and the primary's log and edit guards. They are now treated as subagents.
+- Agents started by an agy workflow run the plugin's hooks themselves and were treated as the primary: they got the frontier-model warning and the delegation policy, and the primary's log and edit guards. They are now treated as subagents, and still get the advice after repeated command failures.
 - Routing: `不要修改任何檔案`, `請勿修改檔案`, `什麼都不要改`, `只看不改` and similar wording, Traditional and Simplified, count as read-only declarations and no longer send a lookup to the worker. Limits on scope (`不要改其他東西`, `do not change anything else`) no longer count as declarations. `重新部署`, `部署到 X` and `實際重現` count as work.
 
 ### Changed
