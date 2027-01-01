@@ -1,5 +1,30 @@
 # Changelog
 
+## 2.11.0 - 2027-01-01
+
+Workflow scripts are checked on agy and noted on Claude Code, hook calls are faster, and everyday Chinese "do not change anything" is understood. Verified on agy 1.6.7, Claude Code 2.1.358 and Codex 0.180.0.
+
+**After updating.** On Claude Code, start a new session. On Codex, run `codex plugin add mitosis-orchestrator@mitosis-orchestrator` and accept the hook review. On agy, start a new session.
+
+### Added
+- Claude Code `Workflow`: when `agent()` calls in the script set no `model`, they run on the primary model, and the hook adds a note that says how many. It never blocks, rewrites or answers the permission prompt. `CLAUDE_MITOSIS_WORKFLOW_ADVICE=0` turns it off. Dynamic options (`agent(p, opts)`) and resumed runs are left alone.
+
+### Fixed
+- **agy `run_workflow` with `ScriptPath` was never checked.** agy recommends writing the script to a file, and an unpinned agent in such a file ran on the primary model (seen on 1.6.7). The file is now read and checked like an inline script. A saved workflow (`workflow.json` beside it) gets a note and is not blocked.
+- The script check parses Python instead of counting brackets. `agent("fix 1) the bug", model="flash")` is no longer blocked, and a prompt that merely contains `model='flash'` no longer passes as pinned.
+- Agents started by an agy workflow run the plugin's hooks themselves and were treated as the primary: they got the frontier-model warning and the delegation policy, and the primary's log and edit guards. They are now treated as subagents.
+- Routing: `不要修改任何檔案`, `請勿修改檔案`, `什麼都不要改`, `只看不改` and similar wording, Traditional and Simplified, count as read-only declarations and no longer send a lookup to the worker. Limits on scope (`不要改其他東西`, `do not change anything else`) no longer count as declarations. `重新部署`, `部署到 X` and `實際重現` count as work.
+
+### Changed
+- Regular expressions are compiled on first use. Median time per hook call on one machine: Read 67 to 25 ms, Bash 67 to 25 ms, Agent 70 to 40 ms.
+
+### Measured
+- Routing holdout v11 (120 prompts, sealed before the rule change, scored once per version): standard cases 56/80 to 57/80, Explore 24/40 in both, worker tasks sent to a scout unchanged (1 and 2). The routing change fixes the wording above and hardly moves the blind score. One author had seen an example of this round's goal, so the set is not strictly blind.
+
+### Compatibility
+- agy 1.6.7: pins, reports, parallel failure counting and the Helium worker verified. Claude Code 2.1.358: pins verified. Codex 0.180.0 is still the newest stable version. Its explorer and worker pins were rerun on the release code.
+- Fixtures added for agy 1.6.7 and Claude Code 2.1.358. Default models, effort and report limits are unchanged.
+
 ## 2.10.3 - 2026-12-23
 
 Verified on Codex 0.180.0, Claude Code 2.1.357 and agy 1.6.3, and a fast mode price fix in the fleet cost view.

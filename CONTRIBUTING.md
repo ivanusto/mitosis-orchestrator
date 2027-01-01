@@ -39,7 +39,7 @@ See "Code layout" in [README.md](./README.md#code-layout).
 1. A new holdout `tests/routing_holdout_vN.jsonl` is written by someone who has not read `scripts/` or earlier datasets.
 2. It is sealed in its own commit, together with its sha256, before any rule change.
 3. It is scored once per version, in separate processes.
-4. After scoring it becomes a tuning set; the next blind check needs a new holdout. v9 is scored, so the next routing round writes `routing_holdout_v10.jsonl` first.
+4. After scoring it becomes a tuning set, and the next blind check needs a new holdout. v11 is scored, so the next routing round writes `routing_holdout_v12.jsonl` first.
 
 ## When a CLI updates
 

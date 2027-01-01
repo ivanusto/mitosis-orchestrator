@@ -163,13 +163,13 @@ Mitosis Orchestrator 在三大平台都支援尖端推理模型擔任主核，�
 
 | 平台 | 已驗證版本 | 驗證日期 | 方式 |
 | --- | --- | --- | --- |
-| Claude Code | 2.1.357 | 2026-12-23 | 以 opus（Opus 5.6）為主核，在 auto mode 下做 headless 實跑：用發行版程式碼跑內建 Explore、flash-lite-scout 與 flash-worker，另用把 worker 報告上限降到 300 字元的副本跑一次 flash-worker，測試 handback 退件重交 |
-| Codex CLI | 0.180.0 | 2026-12-23 | 隔離的 CODEX_HOME 安裝分支版外掛，並在 TUI 中信任 hook：以 gpt-6.3-astra（medium）為主核，透過 `codex exec -s workspace-write` 派出 explorer 與 worker，另跑一次需要核准的指令，並以 hook 信任雜湊 oracle 對 0.180.0 的 app-server 比對 |
-| agy | 1.6.3 | 2026-12-23 | 在隔離的 HOME 中，以 gemini-4-hydrogen-high 為主核做 headless /orchestrate 實跑：一次失敗的指令、同一回合並行呼叫四個指令、一個偵察子代理、一個執行子代理 |
+| Claude Code | 2.1.358 | 2027-01-01 | 以 opus（Opus 5.6）為主核，在 auto mode 下做 headless 實跑：內建 Explore、flash-lite-scout 與 flash-worker，另用發行版程式碼跑一次 Workflow（一個代理有指定模型、一個沒有） |
+| Codex CLI | 0.180.0 | 2027-01-01 | 隔離的 CODEX_HOME 安裝分支版外掛，並在 TUI 中信任 hook：以 gpt-6.3-astra（medium）為主核，透過 `codex exec -s workspace-write` 派出 explorer 與 worker，另跑一次需要核准的指令，並以 hook 信任雜湊 oracle 對 0.180.0 的 app-server 比對（2026-12-23）。2.11.0 的程式碼另在隔離環境以 `--dangerously-bypass-hook-trust` 重跑 explorer 與 worker（2027-01-01） |
+| agy | 1.6.7 | 2027-01-01 | 在隔離的 HOME 中，以 gemini-4-hydrogen-high 為主核做 headless 實跑：/orchestrate（一次失敗的指令、並行指令、一個偵察子代理、一個執行子代理）、一個 Helium（Medium）worker，以及用發行版程式碼跑 run_workflow（ScriptPath 有指定模型與沒指定各一次） |
 
-- Claude Code：自 2.1.354 起，多數方案的 `opus` 與 `sonnet` 解析為 Opus 5.6 與 Sonnet 5.6：實跑中主核為 `claude-opus-5-6`、worker 為 `claude-sonnet-5-6`、scout 與 Explore 查找為 `claude-haiku-5-5`，`pin_verified` 皆成立。以 `SubagentHandback` 交出的報告先在 PreToolUse 檢查，並與 SubagentStop 共用每個子代理一次的重寫機會：995 字元的報告被退件一次，297 字元的重交通過。與 2.1.354 相比，必要的 payload 鍵沒有變動。
+- Claude Code：自 2.1.354 起，多數方案的 `opus` 與 `sonnet` 解析為 Opus 5.6 與 Sonnet 5.6：實跑中主核為 `claude-opus-5-6`、worker 為 `claude-sonnet-5-6`、scout 與 Explore 查找為 `claude-haiku-5-5`，`pin_verified` 皆成立。以 `SubagentHandback` 交出的報告先在 PreToolUse 檢查，並與 SubagentStop 共用每個子代理一次的重寫機會：995 字元的報告被退件一次，297 字元的重交通過。這段退件流程在 2.1.357 測過，這次沒有重跑。`Workflow` 中沒寫 `model` 的代理以主核模型執行，hook 的提示有送達主核，且沒有回傳任何權限決定。與 2.1.357 相比，必要的 payload 鍵沒有變動。
 - Codex CLI：payload 形狀與 hook 信任雜湊算法都與 0.179.0 相同。explorer 實際跑 `gpt-6-luna`、worker 跑 `gpt-6.1-terra`，兩者 `pin_verified` 皆成立、報告合格，所有 hook 都是 Completed。0.180 在符合條件的 `workspace-write` 工作階段，預設把核准交給自動審核。審核者是內部的 `codex-auto-review` 代理：它沒有觸發本外掛的任何 hook，不計入子代理，也不會被釘定。隱藏的 `gpt-reserve`（需另行註冊）不判為尖端主核。
-- agy：scout 實際跑 `gemini-3.5-flash-lite`、worker 跑 `gemini-4-hydrogen-tiered-high`，兩份報告都合格，原生 hooks.json（含 PreInvocation）照常載入。自 1.6.2 起，agy 會同時執行同一回合中可並行的工具呼叫：四個並行指令的 hook 交錯到達，斷路器仍正確計入兩次失敗。以 `agy plugin install` 安裝後直接啟用，互動式 `/plugin` 面板則會先列出 hook 供審核（1.6.2）。Gemini Helium 是在 1.6.1 驗證，這次沒有重跑：id 為 `gemini-helium-{low,medium,high,xhigh}`（沒有「4」），代理定義檔的 `model` 會蓋過 `Model`，所以 Helium worker 改用產生的 `flash-worker-helium` 定義（不含 model 欄位）。
+- agy：scout 實際跑 `gemini-3.5-flash-lite`、worker 跑 `gemini-4-hydrogen-tiered-high`，兩份報告都合格，原生 hooks.json（含 PreInvocation）照常載入。自 1.6.2 起，agy 會同時執行同一回合中可並行的工具呼叫：四個並行指令的 hook 交錯到達，斷路器仍正確計入兩次失敗。以 `agy plugin install` 安裝後直接啟用，互動式 `/plugin` 面板則會先列出 hook 供審核（1.6.2）。`run_workflow` 的代理屬於主代理，會以啟動者的 `rootConversationId` 觸發外掛 hook，自 2.11.0 起 hook 不再把它們當成主核。Gemini Helium worker 這次有重跑，實際模型為 `gemini-helium-medium`。id 為 `gemini-helium-{low,medium,high,xhigh}`（沒有「4」），代理定義檔的 `model` 會蓋過 `Model`，所以 Helium worker 改用產生的 `flash-worker-helium` 定義（不含 model 欄位）。
 <!-- END GENERATED: compat -->
 
 ### 平台一：Google Antigravity (`agy` 1.4 以上)
@@ -177,7 +177,7 @@ Mitosis Orchestrator 在三大平台都支援尖端推理模型擔任主核，�
 ```bash
 git clone https://github.com/ivanusto/mitosis-orchestrator.git ~/mitosis-orchestrator
 agy plugin install ~/mitosis-orchestrator
-agy plugin list            # mitosis-orchestrator (enabled, 2.10.3)
+agy plugin list            # mitosis-orchestrator (enabled, 2.11.0)
 ```
 
 也可以直接 clone 到全域外掛目錄，`agy` 會自動載入該目錄下的每個外掛：
@@ -261,7 +261,7 @@ Codex 0.163（multi-agent v2）在 hook payload 裡把代理工具命名為 `col
 ## 核心組件與安全防護機制
 
 ### 1. 生命週期強制守衛 ([`hooks.json`](./hooks.json) · [`hooks/claude-hooks.json`](./hooks/claude-hooks.json) · [`scripts/enforce-orchestrator.py`](./scripts/enforce-orchestrator.py))
-零外部依賴（僅 Python 3.8+ 標準函式庫；入口腳本加上 [`scripts/mitosis_hook/`](./scripts/mitosis_hook) 套件），每次呼叫約 30 毫秒，於每個代理生命週期運作。模型釘定與 scout 唯讀層是強制的；主核自己改檔與跑測試是否委派，預設只提醒（`*_MITOSIS_FASTPATH_MODE`）。Claude Code 端的 `PreToolUse` matcher 只涵蓋引擎真正檢查的工具（`Agent`、`Task`、`Bash`、`Read`、`NotebookRead`、`Write`、`Edit`、`NotebookEdit`、`SendMessage`），`Grep` / `Glob` / `WebFetch` / MCP 呼叫不再付 hook 啟動成本：
+零外部依賴（僅 Python 3.8+ 標準函式庫；入口腳本加上 [`scripts/mitosis_hook/`](./scripts/mitosis_hook) 套件），每次呼叫約 30 毫秒，於每個代理生命週期運作。模型釘定與 scout 唯讀層是強制的；主核自己改檔與跑測試是否委派，預設只提醒（`*_MITOSIS_FASTPATH_MODE`）。Claude Code 端的 `PreToolUse` matcher 只涵蓋引擎真正檢查的工具（`Agent`、`Task`、`Bash`、`Read`、`NotebookRead`、`Write`、`Edit`、`NotebookEdit`、`SendMessage`、`SubagentHandback`、`Workflow`），`Grep` / `Glob` / `WebFetch` / MCP 呼叫不再付 hook 啟動成本：
 
 | Hook 事件 | 防護機制與行為說明 |
 | :--- | :--- |
@@ -272,7 +272,8 @@ Codex 0.163（multi-agent v2）在 hook payload 裡把代理工具命名為 `col
 | `PreToolUse` · `spawn_agent` / `codex exec`（Codex） | 依提示詞分類，將子代理綁定到 `gpt-6-luna`（偵察）或 `gpt-6.1-terra`（執行）。Codex 不讓 hook 讀訊息時（0.163 傳的是加密字串），改依呼叫指定的 `agent_type` 決定，訊息原樣保留；沒指定角色的呼叫一律綁到 `worker`。 |
 | `PreToolUse` · `send_message`（agy / Codex）· `SendMessage`（Claude Code）· `followup_task`（Codex） | 攔截對偵察子代理發送程式碼修改或超過 3 個編號步驟的追加指令；Codex 的 `followup_task` 另外比照新任務分類。Claude Code 端的收件者以 `PostToolUse` / `SubagentStop` 配對到的 agent id 辨識，Codex 端以 `spawn_agent` 時登記的 `task_name` 辨識。hook 讀不到內容的 Codex 追加指令，送給偵察子代理一律拒絕，請改開新的 explorer 或交給 worker。 |
 | `PreToolUse` · 偵察子代理自己的工具（Claude Code / Codex） | `flash-lite-scout` 與 Codex `explorer` 不論提示詞怎麼寫，都不能用 `Write` / `Edit` / `apply_patch`，shell 指令也要通過唯讀白名單。這項檢查讀的是指令文字，讀不準就拒絕，並不是沙盒（見 [SECURITY.md](./SECURITY.md)）。 |
-| `PreToolUse` · `run_workflow` | 攔截工作流腳本中未明確指定子代理模型層級的呼叫。 |
+| `PreToolUse` · `run_workflow`（agy） | 攔截 `agent(...)` 沒有指定執行或偵察模型的工作流程腳本。內嵌的 `Script` 與 `ScriptPath` 檔案（一般檔案，上限 1 MiB）都會解析。已儲存的工作流程（腳本旁有 `workflow.json`）只附說明、不攔截。工作流程啟動的代理會自行觸發 hook，視為子代理而非主核。`/swarm` 不在涵蓋範圍：只有使用者能啟動，且設計上就是沿用主核模型。 |
+| `PreToolUse` · `Workflow`（Claude Code） | 腳本中的 `agent()` 沒有指定 `model` 時會以主核模型執行，hook 會附上一則提示。不攔截、不改寫，也不代答權限提示。`CLAUDE_MITOSIS_WORKFLOW_ADVICE=0` 可關閉。 |
 | `PreToolUse` · `define_subagent` | 強制 `enable_subagent_tools=false`，防止子代理無限巢狀衍生。 |
 | `PreToolUse` · **情境整潔守衛 (Context Hygiene)** | 攔截主代理直接讀取超過 16 KiB 的 `.log` 或 `transcript.jsonl` 原始大檔（小檔放行），改由偵察子代理切片摘要。 |
 | `PreToolUse` · **快捷修改預算 (Fast-Path Budget)** | 限制主代理單回合直接修改工作區檔案上限 `3` 個（`*_MITOSIS_MAX_DIRECT_EDITS` 可調），並標記主代理在同回合直接修改檔案後執行測試框架。模式由 `*_MITOSIS_FASTPATH_MODE` 決定：`advise`（預設）不阻擋，每種情況每回合只附一則簡短建議；`enforce` 恢復與舊版相同的拒絕；`off` 停用預算。agy 自此版本起以使用者回合為單位計算（`invocationNum` 回到 0 時重置）。測試框架偵測會忽略引號內文字、heredoc 內容，以及 `grep`、`git`、`cat` 等命令。 Claude Code 上，主代理透過 `Bash` 修改、新增或刪除的檔案也會計入，前提是 Claude Code 在 `bashEditDiff` 回報這些檔案；只有設定 `CLAUDE_CODE_BASH_EDIT_DIFF=1`（未公開的開關，可寫在 `~/.claude/settings.json` 的 `env`）時才會回報。建置與工具產物（`__pycache__`、`build`、`dist`、`node_modules`、`.git`、`*.log` 等）與工作區外的路徑不計。指令已經執行，所以只會提出建議；`enforce` 模式下，之後的直接修改會被拒絕（2.9.2）。 |
@@ -374,7 +375,9 @@ v7（sha256 `8b6bf9167d44663ce7745ec5f79102cbdb00e4e3ed7e3afb2a6d438d2743273c`�
 
 v8（sha256 `f9824228436592160454357236a858da84cc9a4289879d159695ce5786470d51`）由子代理盲寫，於 commit 27914e3 封存，並於 2026-10-22 以獨立程序各評分一次：2.2.0 為 35/40，4 筆成本誤差，1 筆危險；2.3 候選版（e237483）為 35/40，4 筆成本誤差，1 筆危險，且是同樣五筆誤判。那筆危險誤判（標為偵察者、比較第三方框架現行文件，因此需要網路）隨後依新的手寫案例以通用規則修正（d0b2624）：37/40，3 筆成本誤差，0 筆危險。因此 v8 已不再是盲測。2.3 的規則工作並未提升盲測分數：兩個版本錯的是同樣五個提示詞。2.3 的進步來自 175 筆私下審查探測（分七批；在 293 筆新案例上，2.2.0 為 205/293，其中 67 筆危險），每一批都揭露了在「類型優先」預設下的新動作句型，所以 2.3 將標為偵察者之呼叫的預設反轉。v8 其餘的成本誤差是兩筆標為 `flash-worker` 的查詢（維持交給執行者）與一筆簡體中文問句。
 
-v9（80 個提示詞，於 commit 4ec78be 封存）每個版本以獨立程序各評分一次：2.3.0 為 74/80，6 筆成本誤差，0 筆危險；2.4.0 候選版為 74/80，6 筆成本誤差，0 筆危險，且是同樣六筆誤判。2.4 的路由修正並未提升盲測分數。v9 已評分過，不再是盲測（`tests/test_routing_eval.py` 把它留作回歸測試），所以下一輪路由工作要先寫 v10。
+v9（80 個提示詞，於 commit 4ec78be 封存）每個版本以獨立程序各評分一次：2.3.0 為 74/80，6 筆成本誤差，0 筆危險；2.4.0 候選版為 74/80，6 筆成本誤差，0 筆危險，且是同樣六筆誤判。2.4 的路由修正並未提升盲測分數。v9 已評分過，不再是盲測（`tests/test_routing_eval.py` 把它留作回歸測試），所以再下一輪先寫了 v10。
+
+v11（120 個提示詞，於 2.11 任何規則改動前以 commit 48baa6e 封存）每個版本以獨立程序各評分一次。標準題：2.10.3 為 56/80，23 筆成本誤差，1 筆危險；2.11.0 為 57/80，22 筆成本誤差，1 筆危險。內建 Explore：兩版都是 24/40，14 筆成本誤差，2 筆送到偵察者。這次並非嚴格盲測：第二位出題者看過本輪目標的簡短說明與一個例子（`ex11-zh-12`，兩版都答錯，所以扣除與否不影響比較）。也就是說，2.11 的路由改動修好了它鎖定的說法，但盲測分數幾乎沒有變化。剩下的誤判多半是背景提到改寫、但改寫由別人負責的查詢。下一輪路由調整會先寫 v12。
 
 **2.1 路由新增項目。**
 - 只是詢問「哪個指令會執行某事」的執行用語視為主題；若仍殘留「並執行它」之類的要求，仍會升級。
@@ -534,6 +537,7 @@ v9（80 個提示詞，於 commit 4ec78be 封存）每個版本以獨立程序�
 | `AGY_ALLOW_NON_MITOSIS_PRIMARY` / `*_MITOSIS_ALLOW_NON_PRIMARY` | `0` | 設為 `1` 可關閉所有非尖端主模型的警告。 |
 | `CLAUDE_MITOSIS_PIN_SUBAGENTS` | `1` | 設為 `0` 時 Claude Code 端完全不改寫 `Agent` 呼叫。 |
 | `CLAUDE_MITOSIS_PIN_BUILTINS` | 未設定（分級） | 未設定（2.8.0 起的預設，「分級」）：未指定模型的內建 `Explore` 由路由器判斷；查詢使用 scout 的模型與 effort（haiku、low），研究、跨多檔案的工作、任何網路查詢與帶分析線索（為什麼、說明、解釋、架構、審查、評估、分析、比較、安全、原因、摘要、總結等）的提示詞使用 worker 的模型與 effort（sonnet、medium）；只有單純查詢（某物定義在哪、哪個檔案、列出檔案、git log）才用 haiku。`0`：完全不釘定內建 agent。`1`：2.7 的選用行為（`Explore` 一律走 scout，`general-purpose` 當作未指定型別處理）。`Plan`、`claude`、`fork`、`web-fetch` 與其他內建型別不動。`Explore` 在 36 次封存的查詢實跑中兩組都答對 90/90，費用中位數是繼承組的 51%，但兩組都碰到滿分上限，提示詞也強制委派，所以不宣稱通用的節省幅度，詳見 [`evals/builtin-pin/RESULTS.md`](./evals/builtin-pin/RESULTS.md)。`general-purpose` 未量測，研究任務完全未量測。在一台機器上，2026-10-23 至 2026-11-04 期間，未釘定的內建 agent 約占子代理花費的 30%。被釘定的 `Explore` 以 haiku 或 sonnet 執行，但不會取得 scout 的 Bash 白名單，其停止事件不會阻擋也不會升級；SendMessage 守衛仍然適用。`Explore` 的唯讀限制來自 Claude Code 自身對該 agent 的工具清單，並非本外掛。未釘定的花費一律會回報（`mitosis-cost-report.py --fleet` 在列上標示 `unpinned`；doctor 在 `claude.heartbeat.builtin` 顯示內建 agent 停止次數）。 |
+| `CLAUDE_MITOSIS_WORKFLOW_ADVICE` | `1` | 僅適用 Claude Code。設為 `0` 可關閉 `Workflow` 中 `agent()` 未指定模型時的提示。 |
 | `CLAUDE_MITOSIS_SCOUT_MODEL` · `CLAUDE_MITOSIS_WORKER_MODEL` | `haiku` · `sonnet` | Claude Code 各階層釘定的模型（`haiku`、`sonnet`、`opus`、`fable`）；不合法的值會退回預設。 |
 | `CLAUDE_MITOSIS_PIN_EFFORT` | `1` | 設為 `0` 時 Claude Code 端不再為釘定的 `Agent` 呼叫加上 `effort`（模型仍會釘定）。 |
 | `CLAUDE_MITOSIS_SCOUT_EFFORT` · `CLAUDE_MITOSIS_WORKER_EFFORT` | `low` · `medium` | Claude Code 各階層釘定的 effort（`low`、`medium`、`high`、`xhigh`、`max`）；呼叫端自帶的合法 `effort` 優先。 |
